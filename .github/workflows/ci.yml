@@ -1,0 +1,24 @@
+name: Hardware & Neural CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify-silicon-and-neural-vm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Icarus Verilog, Yosys, and g++
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iverilog yosys g++
+
+      - name: Run complete hardware, synthesis & C++ Neural VM test suite
+        run: |
+          chmod +x run_all_tests.sh
+          ./run_all_tests.sh

@@ -1,5 +1,7 @@
 # Binary Neural CPU, 4-Core Verilog Processor & 16×16 Systolic Array NPU
 
+[![Hardware & Neural CI](https://github.com/mamadoubailodiallo7876-png/binary-neural-cpu/actions/workflows/ci.yml/badge.svg)](https://github.com/mamadoubailodiallo7876-png/binary-neural-cpu/actions/workflows/ci.yml)
+
 Projet complet explorant le calcul binaire depuis les réseaux de neurones jusqu'à la conception matérielle synthétisable en Verilog :
 
 1. **IA Arithmétique Binaire 8 bits & 16 bits** — MLP résiduel avec boucle d'auto-amélioration (`98,02 %` exact en 8 bits)

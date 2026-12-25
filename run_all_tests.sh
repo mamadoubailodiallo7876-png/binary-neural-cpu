@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+VDIR="${ROOT}/verilog_cpu"
+PASS=0
+
+run_verilog_test() {
+  local name="$1"
+  local out_bin="$2"
+  shift 2
+  printf "  [Verilog] %-34s ... " "${name}"
+  (
+    cd "${VDIR}"
+    iverilog -g2012 -o "${out_bin}" "$@"
+    local log
+    log="$(vvp "${out_bin}")"
+    rm -f "${out_bin}" *.vcd
+    if echo "${log}" | grep -qE "FAIL|ERREUR|ERR\]"; then
+      echo "FAIL"
+      echo "${log}"
+      exit 1
+    fi
+  )
+  echo "PASS"
+  PASS=$((PASS + 1))
+}
+
+echo "============================================================"
+echo "  BINARY NEURAL CPU — SUITE DE VÉRIFICATION COMPLÈTE"
+echo "============================================================"
+
+echo -e "\n[1/4] Compilateur Firmware SoC (Python -> firmware.hex)"
+(cd "${VDIR}" && python3 soc_compiler.py ai_firmware.asm -o firmware.hex > /dev/null)
+echo "  [Python]  soc_compiler.py (ai_firmware.asm)  ... PASS"
+PASS=$((PASS + 1))
+
+echo -e "\n[2/4] Simulation matérielle Verilog (13 bancs de test)"
+run_verilog_test "CPU 32-bit monocycle"            "t1"  alu32.v cpu32.v tb_cpu32.v
+run_verilog_test "CPU 4 cœurs monocycle"           "t2"  alu32.v cpu32.v multicore_cpu32.v tb_multicore_cpu32.v
+run_verilog_test "CPU Pipeliné 5 étages"           "t3"  alu32.v cpu32_pipelined.v tb_cpu32_pipelined.v
+run_verilog_test "4 cœurs Pipelinés + BP 2-bit"    "t4"  alu32.v cpu32_pipelined_bp.v multicore_pipelined_cpu32.v tb_multicore_pipelined.v
+run_verilog_test "4 cœurs Superscalaires + L1"     "t5"  alu32.v cpu32_superscalar_l1.v tb_superscalar_l1.v
+run_verilog_test "Rendu 16x16 Superscalaire"       "t6"  alu32.v cpu32_superscalar_l1.v tb_superscalar_image.v
+run_verilog_test "4 cœurs SIMD 128-bit"            "t7"  simd_unit128.v cpu32_simd.v tb_simd_multicore.v
+run_verilog_test "NPU Systolic Array 8x8"          "t8"  npu_systolic_8x8.v tb_npu_systolic_8x8.v
+run_verilog_test "NPU Systolic Array 16x16"        "t9"  soc_npu_16x16.v tb_soc_npu_16x16.v
+run_verilog_test "SoC IA Complet (CPU+DMA+NPU)"    "t10" soc_npu_16x16.v soc_ai_chip.v tb_soc_ai_chip.v
+run_verilog_test "Boot Firmware -> SoC"            "t11" soc_npu_16x16.v soc_ai_chip.v tb_soc_firmware.v
+run_verilog_test "IA Réelle 0-9 sur SoC Verilog"   "t12" soc_npu_16x16.v soc_ai_chip.v tb_soc_real_ai.v
+run_verilog_test "Diviseur séquentiel 32-bit"      "t13" div32_seq.v tb_div32_seq.v
+
+echo -e "\n[3/4] Synthèse FPGA Lattice ECP5 (Yosys)"
+for item in "mac_pe:npu_systolic_8x8.v" "simd_unit128:simd_unit128.v" "alu32_fast:alu32_fast.v" "div32_seq:div32_seq.v"; do
+  top="${item%%:*}"
+  src="${item##*:}"
+  printf "  [Yosys]   synth_ecp5 %-23s ... " "${top}"
+  (cd "${VDIR}" && yosys -q -p "read_verilog ${src}; synth_ecp5 -top ${top}")
+  echo "PASS"
+  PASS=$((PASS + 1))
+done
+
+echo -e "\n[4/4] Neural VM C++ Natif 4 cœurs (poids PyTorch exacts)"
+printf "  [C++ -O3] neural_vm_fast (4 threads)         ... "
+g++ -O3 -pthread "${ROOT}/neural_cpu/neural_vm_fast.cpp" -o /tmp/neural_vm_fast_ci
+cpp_out="$(/tmp/neural_vm_fast_ci)"
+rm -f /tmp/neural_vm_fast_ci
+if echo "${cpp_out}" | grep -q "ERR"; then
+  echo "FAIL"
+  echo "${cpp_out}"
+  exit 1
+fi
+echo "PASS"
+PASS=$((PASS + 1))
+
+echo "============================================================"
+echo "  SUCCÈS TOTAL : ${PASS}/${PASS} VÉRIFICATIONS PASS !"
+echo "============================================================"
