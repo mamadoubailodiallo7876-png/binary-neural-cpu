@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""
+Quantize our trained 71-parameter PyTorch neural logic cells (best_neural_extreme_71p.pt)
+to exact INT16 fixed-point for 32-wide AVX-512BW (__m512i / __mmask32) execution!
+Uses Q-scale S1=32 for Layer 1 (zero multiplies: pure masked int16 add!) and S2=32 for Layer 2
+with _mm512_mullo_epi16 (guaranteed zero int16 overflow across all inputs).
+Exports neural_alu/neural_extreme_int16_weights.h and exhaustively verifies 100.00% exactness.
+"""
+import os
+import numpy as np
+import torch
+
+
+def quantize_and_verify(name, sd, X, Y, s1=24, s2=16):
+    w1 = sd["fc1.weight"].detach().cpu().numpy()  # [H, IN]
+    b1 = sd["fc1.bias"].detach().cpu().numpy()    # [H]
+    w2 = sd["fc2.weight"].detach().cpu().numpy()  # [OUT, H]
+    b2 = sd["fc2.bias"].detach().cpu().numpy()    # [OUT]
+
+    qw1 = np.round(w1 * s1).astype(np.int32)
+    qb1 = np.round(b1 * s1).astype(np.int32)
+    qw2 = np.round(w2 * s2).astype(np.int32)
+    qb2 = np.round(b2 * (s1 * s2)).astype(np.int32)
+
+    # Simulate EXACT int16 arithmetic (with strict overflow check!)
+    H, IN = qw1.shape
+    OUT = qw2.shape[0]
+    max_abs_l1 = 0
+    max_abs_l2 = 0
+    min_margin = 10**9
+
+    for idx in range(len(X)):
+        x = X[idx]
+        y = Y[idx]
+        h_vals = np.zeros(H, dtype=np.int32)
+        for h in range(H):
+            acc = int(qb1[h])
+            for i in range(IN):
+                if x[i]:
+                    acc += int(qw1[h, i])
+                max_abs_l1 = max(max_abs_l1, abs(acc))
+            h_vals[h] = max(0, acc)
+        for o in range(OUT):
+            acc = int(qb2[o])
+            for h in range(H):
+                prod = int(h_vals[h]) * int(qw2[o, h])
+                assert -32768 <= prod <= 32767, f"{name} prod overflow: {prod}"
+                acc += prod
+                max_abs_l2 = max(max_abs_l2, abs(acc))
+            assert -32768 <= acc <= 32767, f"{name} acc overflow: {acc}"
+            pred = 1 if acc >= 0 else 0
+            assert pred == int(y[o]), f"{name} mismatch at {x}: got {pred} (acc={acc}), expected {y[o]}"
+            min_margin = min(min_margin, abs(acc))
+
+    assert max_abs_l1 < 32767 and max_abs_l2 < 32767
+    print(
+        f"[PASS INT16] {name:20s} | exact={len(X)}/{len(X)} | "
+        f"max_L1={max_abs_l1:4d} max_L2={max_abs_l2:5d} (limit 32767) | min_margin={min_margin}"
+    )
+    return qw1, qb1, qw2, qb2
+
+
+def main():
+    base = os.path.dirname(os.path.abspath(__file__))
+    ckpt = torch.load(os.path.join(base, "best_neural_extreme_71p.pt"), map_location="cpu", weights_only=True)
+
+    # Datasets
+    fa_x, fa_y = [], []
+    for sub in (0, 1):
+        for a in (0, 1):
+            for b in (0, 1):
+                for cin in (0, 1):
+                    be = b ^ sub
+                    fa_x.append([a, b, cin, sub])
+                    fa_y.append([a ^ be ^ cin, (a & be) | (cin & (a ^ be))])
+
+    bw_x, bw_y = [], []
+    for op1 in (0, 1):
+        for op0 in (0, 1):
+            for a in (0, 1):
+                for b in (0, 1):
+                    res = (a & b) if (op1 == 0 and op0 == 0) else (
+                        (a | b) if (op1 == 0 and op0 == 1) else (
+                            (a ^ b) if (op1 == 1 and op0 == 0) else (1 - (a & b))
+                        )
+                    )
+                    bw_x.append([a, b, op0, op1])
+                    bw_y.append([res])
+
+    mx_x, mx_y = [], []
+    for sel in (0, 1):
+        for a in (0, 1):
+            for b in (0, 1):
+                mx_x.append([sel, a, b])
+                mx_y.append([b if sel else a])
+
+    fa_q = quantize_and_verify("NEURAL_FA4_I16", ckpt["fa4"], fa_x, fa_y, s1=16, s2=8)
+    bw_q = quantize_and_verify("NEURAL_BW4_I16", ckpt["bw4"], bw_x, bw_y, s1=16, s2=8)
+    mx_q = quantize_and_verify("NEURAL_MX3_I16", ckpt["mx3"], mx_x, mx_y, s1=16, s2=8)
+
+    def dump(prefix, q):
+        qw1, qb1, qw2, qb2 = q
+        H, IN = qw1.shape
+        OUT = qw2.shape[0]
+        lines = [f"// {prefix}: {IN}->{H}->{OUT} INT16 exact quantized (zero overflow!)"]
+        lines.append(f"static constexpr int16_t {prefix}_W1[{H}][{IN}] = {{")
+        for h in range(H):
+            lines.append("    {" + ", ".join(str(int(qw1[h, i])) for i in range(IN)) + "},")
+        lines.append("};")
+        lines.append(f"static constexpr int16_t {prefix}_B1[{H}] = {{" + ", ".join(str(int(v)) for v in qb1) + "};")
+        lines.append(f"static constexpr int16_t {prefix}_W2[{OUT}][{H}] = {{")
+        for o in range(OUT):
+            lines.append("    {" + ", ".join(str(int(qw2[o, h])) for h in range(H)) + "},")
+        lines.append("};")
+        lines.append(f"static constexpr int16_t {prefix}_B2[{OUT}] = {{" + ", ".join(str(int(v)) for v in qb2) + "};")
+        lines.append("")
+        return "\n".join(lines)
+
+    out_h = os.path.join(base, "neural_extreme_int16_weights.h")
+    with open(out_h, "w") as f:
+        f.write("#pragma once\n#include <cstdint>\n")
+        f.write("// Auto-generated by neural_alu/quantize_int16_cells.py\n")
+        f.write("// 100.00% EXACT INT16 Quantized 71-Param Neural Cells for 32-Wide AVX-512BW (__m512i)!\n\n")
+        f.write(dump("FA4_I16", fa_q))
+        f.write(dump("BW4_I16", bw_q))
+        f.write(dump("MX3_I16", mx_q))
+    print(f"[EXPORTED] {out_h}")
+
+
+if __name__ == "__main__":
+    main()

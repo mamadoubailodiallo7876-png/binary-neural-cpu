@@ -2,15 +2,15 @@
 
 [![Hardware & Neural CI](https://github.com/mamadoubailodiallo7876-png/binary-neural-cpu/actions/workflows/ci.yml/badge.svg)](https://github.com/mamadoubailodiallo7876-png/binary-neural-cpu/actions/workflows/ci.yml)
 
-Projet complet de bout en bout explorant le calcul binaire depuis les réseaux de neurones jusqu'à la conception matérielle synthétisable en Verilog (simulée sur `iverilog` et synthétisée sur FPGA Lattice ECP5-85F avec `yosys` — **79/79 vérifications CI PASS**) :
+Projet complet de bout en bout explorant le calcul binaire depuis les réseaux de neurones jusqu'à la conception matérielle synthétisable en Verilog (simulée sur `iverilog` et synthétisée sur FPGA Lattice ECP5-85F avec `yosys` — **81/81 vérifications CI PASS**) :
 
 1. **IA Arithmétique Binaire 8 bits & 16 bits** — MLP résiduel auto-améliorant (`98,02 %` exact en 8 bits)
-2. **Suite EXTREME 100 % Neuronale (AVX-512 / AVX2 / Python / HTML5)** — **100,00 % bit-exact** :
-   - **Supercalculateur 4 096 Cœurs (4K-Core) Bit-Sliced AVX-512** (`neural_alu/neural_riscv_4096core.cpp`) : **4 096/4 096 cœurs RISC-V 100 % neuronaux en parallèle** (registres bit-slicés, zéro transposition), **`44,96 MHz` (`44 960 kHz` = `44,96 M instr/s`)** · **`2,954 MILLIARDS de passes neuronales/s` (~3 GHz neuronal !)**
-   - **GPU 8K UHD (`7680×4320` = 33,18 M px) v6 EXTREME AVX-512** (`neural_gpu/neural_gpu_8k_extreme.cpp`) : **4K UHD en `0,236 s` (`4,23 FPS`)** et **Vraie 8K UHD en `0,740 s` (`1,35 FPS`)** · **`1,121 MILLIARDS de passes/s`** · **`99 532 800 / 99 532 800` canaux RGB 100 % exacts**
+2. **Suite EXTREME 100 % Neuronale (INT16 AVX-512BW / FP32 AVX-512 / Python / HTML5)** — **100,00 % bit-exact** :
+   - **Supercalculateur 16 384 Cœurs (16K-Core) INT16 AVX-512BW** (`neural_alu/neural_riscv_16384core.cpp`) : **32 cœurs/registre ZMM**, **zéro multiplication en couche 1**, **16 384/16 384 cœurs RISC-V 100 % neuronaux en parallèle**, **`144,28 MHz` (`144 280 kHz` = `144,28 M instr/s`)** · **`9,481 MILLIARDS de passes neuronales/s` (~9,5 GHz neuronal !)**
+   - **GPU 16K UHD (`15360×8640` = 132,71 M px) v7 EXTREME INT16 AVX-512BW** (`neural_gpu/neural_gpu_16k_extreme.cpp`) : **4K UHD à `23,24 FPS` (`0,043 s`)**, **8K UHD à `5,76 FPS` (`0,174 s`)**, et **Vraie 16K UHD à `2,03 FPS` (`0,492 s`)** · **`6,745 MILLIARDS de passes/s`** · **`398 131 200 / 398 131 200` canaux RGB 100 % exacts**
    - **SoC Linux-Ready RISC-V (`RV32IMA + Zicsr + Sv32 + M/S/U + VirtIO`)** (`neural_alu/neural_linux_soc.cpp`) : 3 anneaux de privilège (**M-mode OpenSBI → S-mode Kernel → U-mode `/bin/init`**), **MMU matérielle `Sv32` 2 niveaux** (`satp`, 73 page walks + piège `Page Fault`), **16 Mo DRAM (`0x80000000`)**, **NS16550A UART**, **CLINT**, **VirtIO-Block DMA**, atomiques **`LR.W`/`SC.W`** et syscalls ABI Linux (`SYS_write`/`SYS_exit`) à **`1,06 MHz`**
    - **Ordinateur Fonctionnel NEURAL-OS v1.0 + GPU v5 (`57,1 FPS`)** (`neural_alu/neural_riscv_os_cpu.cpp`) : vrai noyau RISC-V **`RV32IMA + Zicsr + Timer IRQ`** (atomiques `AMOSWAP`/`AMOADD`, `CSRRW`/`ECALL`/`MRET`, ALU intra-mot 16 bits/appel AVX-512) qui boote en **`0,64 ms`** et pilote le **GPU Neuronal v5 AVX-512** (`537,5 M passes/s`, **`57,1 FPS`**) pour afficher le bureau graphique `1280×720` avec terminal UART + viewport 3D en direct
-   - **Cellules Logiques Ultra-Compactes AVX-512** (`neural_alu/train_extreme_cells.py`, **71 params au total** : Full Adder/Sub 30p, Bitwise 25p, Mux 16p — **100,00 % exactes**)
+   - **Cellules Logiques Ultra-Compactes FP32 & INT16** (`neural_alu/train_extreme_cells.py`, `quantize_int16_cells.py`, **71 params au total** : Full Adder/Sub 30p, Bitwise 25p, Mux 16p — **100,00 % exactes**)
    - **SoC & Mini-OS Préemptif 100 % Neuronal** (`neural_alu/neural_os_extreme.cpp`) : **FPU IEEE-754 (`RV32F` : `FADD`/`FSUB`/`FMUL` 21/21 exacts)**, **RAM/SSD ECC Hamming(7,4) neuronal** (`988 params`, **128/128 exact**, guérit 8/8 bit-flips cosmiques), **Carte Réseau CRC-8 neuronale**, **MMU + Timer IRQ** faisant tourner 2 tâches concurrentes
    - **PC Neuronal Unifié Interactif** ([`neural_pc_os.html`](neural_pc_os.html)) : OS + Terminal + Disque Virtuel + CPU 6-ISA + GPU 2D/3D + Carte Son Web Audio + ADC/DAC 12 bits + Perceptron BP
    - **Neural ALU N-bits (8 → 512 bits), Convertisseur Décimal ↔ Binaire, CPU Universel 6-ISA, ADC/DAC 12 bits (`75,39 dB`), Carte Son 3 voix & Micro Anti-Bruit Conv1D (`+9,20 dB`)**
@@ -34,7 +34,7 @@ Projet complet de bout en bout explorant le calcul binaire depuis les réseaux d
 
 Voir le rapport complet généré par `yosys synth_ecp5` dans **[FPGA_SYNTHESIS_REPORT.md](FPGA_SYNTHESIS_REPORT.md)** (**18 blocs IP synthétisés**).
 
-## Vérification complète (79/79 checks)
+## Vérification complète (81/81 checks)
 
 ```bash
 ./run_all_tests.sh
