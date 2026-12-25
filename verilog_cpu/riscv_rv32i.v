@@ -34,6 +34,41 @@ module riscv_rv32i_alu (
 endmodule
 
 
+module riscv_rv32im_mdu (
+    input  wire [2:0]  funct3,
+    input  wire [31:0] a,
+    input  wire [31:0] b,
+    output reg  [31:0] y
+);
+    wire signed [31:0] sa = a;
+    wire signed [31:0] sb = b;
+    wire signed [63:0] prod_ss = sa * sb;
+    wire signed [63:0] prod_su = $signed({{32{a[31]}}, a}) * $signed({32'd0, b});
+    wire        [63:0] prod_uu = {32'd0, a} * {32'd0, b};
+
+    always @(*) begin
+        case (funct3)
+            3'b000: y = prod_uu[31:0];   // MUL
+            3'b001: y = prod_ss[63:32];  // MULH
+            3'b010: y = prod_su[63:32];  // MULHSU
+            3'b011: y = prod_uu[63:32];  // MULHU
+            3'b100: begin                // DIV (official RISC-V corner cases!)
+                if (b == 32'd0)                             y = 32'hFFFF_FFFF;
+                else if (a == 32'h8000_0000 && b == 32'hFFFF_FFFF) y = 32'h8000_0000;
+                else                                        y = sa / sb;
+            end
+            3'b101: y = (b == 32'd0) ? 32'hFFFF_FFFF : (a / b); // DIVU
+            3'b110: begin                // REM (official RISC-V corner cases!)
+                if (b == 32'd0)                             y = a;
+                else if (a == 32'h8000_0000 && b == 32'hFFFF_FFFF) y = 32'd0;
+                else                                        y = sa % sb;
+            end
+            3'b111: y = (b == 32'd0) ? a : (a % b);             // REMU
+        endcase
+    end
+endmodule
+
+
 module riscv_rv32i (
     input  wire        clk,
     input  wire        rst,
@@ -85,6 +120,7 @@ module riscv_rv32i (
     wire [31:0] imm_j = {{11{instr[31]}}, instr[31], instr[19:12], instr[20], instr[30:21], 1'b0};
 
     // ALU Control
+    wire is_m_ext = (opcode == OP_OP) && (funct7 == 7'b0000001);
     reg [3:0] alu_op;
     always @(*) begin
         if (opcode == OP_OP || opcode == OP_OPIMM) begin
@@ -105,9 +141,11 @@ module riscv_rv32i (
 
     wire [31:0] alu_b = (opcode == OP_OP) ? r2 :
                         (opcode == OP_STORE) ? imm_s : imm_i;
-    wire [31:0] alu_y;
+    wire [31:0] alu_y, mdu_y;
+    wire [31:0] exec_y = is_m_ext ? mdu_y : alu_y;
 
-    riscv_rv32i_alu u_alu (.alu_op(alu_op), .a(r1), .b(alu_b), .y(alu_y));
+    riscv_rv32i_alu  u_alu (.alu_op(alu_op), .a(r1), .b(alu_b), .y(alu_y));
+    riscv_rv32im_mdu u_mdu (.funct3(funct3), .a(r1), .b(r2),    .y(mdu_y));
 
     // Branch condition
     reg br_taken;
@@ -169,7 +207,7 @@ module riscv_rv32i (
                     pc <= pc_plus4;
                 end
                 OP_OPIMM, OP_OP: begin
-                    if (rd != 5'd0) regs[rd] <= alu_y;
+                    if (rd != 5'd0) regs[rd] <= exec_y;
                     pc <= pc_plus4;
                 end
                 OP_SYSTEM: begin
