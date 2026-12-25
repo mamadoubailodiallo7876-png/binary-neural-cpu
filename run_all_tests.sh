@@ -41,7 +41,7 @@ PASS=$((PASS + 1))
 echo "  [Python]  rv32i_asm.py (RV32I + RV32IM)      ... PASS"
 PASS=$((PASS + 1))
 
-echo -e "\n[2/4] Simulation matérielle Verilog (32 bancs de test)"
+echo -e "\n[2/4] Simulation matérielle Verilog (33 bancs de test)"
 run_verilog_test "CPU 32-bit monocycle"            "t1"  alu32.v cpu32.v tb_cpu32.v
 run_verilog_test "CPU 4 cœurs monocycle"           "t2"  alu32.v cpu32.v multicore_cpu32.v tb_multicore_cpu32.v
 run_verilog_test "CPU Pipeliné 5 étages"           "t3"  alu32.v cpu32_pipelined.v tb_cpu32_pipelined.v
@@ -74,6 +74,7 @@ run_verilog_test "Cœur Standard RISC-V RV32I"      "t29" riscv_rv32i.v tb_riscv
 run_verilog_test "Mini-OS Multitâche Préemptif"    "t30" cpu32_os_mmu.v tb_mini_os_multitask.v
 run_verilog_test "Cœur Standard RISC-V RV32IM"     "t31" riscv_rv32i.v tb_riscv_rv32im.v
 run_verilog_test "Contrôleur SPI Master (Mode 0)"  "t32" spi_master.v tb_spi_master.v
+run_verilog_test "RISC-V RV32IM Pipeliné 5 étages" "t33" riscv_rv32i.v riscv_rv32im_pipelined.v tb_riscv_rv32im_pipelined.v
 
 echo -e "\n[3/4] Synthèse FPGA Lattice ECP5 (Yosys)"
 for item in "mac_pe:npu_systolic_8x8.v" "mac_pe_int8:npu_quad_tile_int8.v" "simd_unit128:simd_unit128.v" "alu32_fast:alu32_fast.v" "div32_seq:div32_seq.v" "vga_framebuffer:vga_framebuffer.v" "conv3x3_pe:cnn_conv2d_engine.v" "maxpool2x2_unit:cnn_conv2d_engine.v" "dot8_pe:transformer_attn_engine.v" "exp_lut_unit:transformer_attn_engine.v" "mmu_unit:cpu32_os_mmu.v" "fpu_mul32:fpu_ieee754.v" "fpu_add32:fpu_ieee754.v" "riscv_rv32i_alu:riscv_rv32i.v" "spi_master:spi_master.v"; do
