@@ -1,0 +1,14 @@
+# Virtual environment & Python cache
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Compiled Verilog simulation binaries & waveform dumps
+verilog_cpu/cpu32_sim
+verilog_cpu/multicore_sim
+verilog_cpu/*.vcd
+
+# Large MLP checkpoints (reproducible via train scripts)
+best_model.pt
+v16/best_model_16bit.pt

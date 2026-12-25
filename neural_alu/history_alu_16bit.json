@@ -1,0 +1,117 @@
+[
+  {
+    "cycle": 0,
+    "loss": null,
+    "overall_exact_acc": 0.0764,
+    "overall_bit_acc": 0.7471,
+    "per_op": {
+      "+": {
+        "exact_acc": 0.0,
+        "bit_acc": 0.7421,
+        "samples": 4000
+      },
+      "-": {
+        "exact_acc": 0.0,
+        "bit_acc": 0.7589,
+        "samples": 4000
+      },
+      "*": {
+        "exact_acc": 0.0,
+        "bit_acc": 0.555,
+        "samples": 4000
+      },
+      "/": {
+        "exact_acc": 0.3055,
+        "bit_acc": 0.9324,
+        "samples": 4000
+      }
+    }
+  },
+  {
+    "cycle": 1,
+    "loss": 7.872488,
+    "elapsed_s": 1.7,
+    "overall_exact_acc": 0.1852,
+    "overall_bit_acc": 0.7928,
+    "per_op": {
+      "+": {
+        "exact_acc": 0.0413,
+        "bit_acc": 0.8652,
+        "samples": 4000
+      },
+      "-": {
+        "exact_acc": 0.0213,
+        "bit_acc": 0.8492,
+        "samples": 4000
+      },
+      "*": {
+        "exact_acc": 0.0,
+        "bit_acc": 0.4854,
+        "samples": 4000
+      },
+      "/": {
+        "exact_acc": 0.6783,
+        "bit_acc": 0.9715,
+        "samples": 4000
+      }
+    }
+  },
+  {
+    "cycle": 2,
+    "loss": 1.16397,
+    "elapsed_s": 1.5,
+    "overall_exact_acc": 1.0,
+    "overall_bit_acc": 1.0,
+    "per_op": {
+      "+": {
+        "exact_acc": 1.0,
+        "bit_acc": 1.0,
+        "samples": 4000
+      },
+      "-": {
+        "exact_acc": 1.0,
+        "bit_acc": 1.0,
+        "samples": 4000
+      },
+      "*": {
+        "exact_acc": 1.0,
+        "bit_acc": 1.0,
+        "samples": 4000
+      },
+      "/": {
+        "exact_acc": 1.0,
+        "bit_acc": 1.0,
+        "samples": 4000
+      }
+    }
+  },
+  {
+    "cycle": 3,
+    "loss": 0.062612,
+    "elapsed_s": 1.6,
+    "overall_exact_acc": 1.0,
+    "overall_bit_acc": 1.0,
+    "per_op": {
+      "+": {
+        "exact_acc": 1.0,
+        "bit_acc": 1.0,
+        "samples": 4000
+      },
+      "-": {
+        "exact_acc": 1.0,
+        "bit_acc": 1.0,
+        "samples": 4000
+      },
+      "*": {
+        "exact_acc": 1.0,
+        "bit_acc": 1.0,
+        "samples": 4000
+      },
+      "/": {
+        "exact_acc": 1.0,
+        "bit_acc": 1.0,
+        "samples": 4000
+      }
+    }
+  }
+]
