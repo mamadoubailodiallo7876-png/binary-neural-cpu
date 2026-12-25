@@ -117,12 +117,16 @@ module cpu32_os_mmu (
         .fault(mmu_fault)
     );
 
+    reg [15:0] timer_period;
+    reg [15:0] timer_cnt;
+
     integer i;
     always @(posedge clk or posedge rst) begin
         if (rst) begin
             pc <= 10'd0; epc <= 10'd0; trap_vec <= 10'd0; sp <= 10'd255;
             user_mode <= 1'b0; // Boot in RING 0 (KERNEL)
             trap_cause <= 4'd0; fault_vaddr <= 10'd0;
+            timer_period <= 16'd0; timer_cnt <= 16'd0;
             zf <= 1'b0; halted <= 1'b0; total_cycles <= 32'd0;
             uart_tx_valid <= 1'b0; uart_tx_byte <= 8'd0;
             // Default identity-mapped Kernel page table (valid=1, user=0, write=1)
@@ -132,14 +136,24 @@ module cpu32_os_mmu (
             total_cycles  <= total_cycles + 32'd1;
             uart_tx_valid <= 1'b0;
 
-            // ---- Hardware MMU Page-Fault Check ----
-            if (is_mem_op && mmu_fault) begin
+            // ---- Preemptive Hardware Timer IRQ (preempts User Mode Ring 1 -> Kernel Ring 0!) ----
+            if (user_mode && timer_period != 16'd0 && (timer_cnt + 16'd1 >= timer_period)) begin
+                timer_cnt  <= 16'd0;
+                epc        <= pc;
+                trap_cause <= 4'd4; // TIMER_PREEMPT_IRQ!
+                user_mode  <= 1'b0; // Escalate to KERNEL Scheduler
+                pc         <= trap_vec;
+            end else if (is_mem_op && mmu_fault) begin
+                // ---- Hardware MMU Page-Fault Check ----
                 epc         <= pc;
                 fault_vaddr <= eff_vaddr;
                 trap_cause  <= 4'd2; // PAGE_FAULT!
                 user_mode   <= 1'b0; // Escalate to KERNEL
                 pc          <= trap_vec;
             end else begin
+                if (user_mode && timer_period != 16'd0)
+                    timer_cnt <= timer_cnt + 16'd1;
+
                 case (opcode)
                     OP_HALT: begin
                         if (user_mode) begin
@@ -218,11 +232,14 @@ module cpu32_os_mmu (
                     end
                     OP_TRAP_SET: begin
                         // Sub-ops via rd (Kernel only!):
-                        //   rd=0: trap_vec <= imm[9:0]
-                        //   rd=1: epc      <= imm[9:0]
-                        //   rd=2: sp       <= imm[9:0]
-                        //   rd=3: UART TX  <= regs[ra][7:0]
-                        //   rd=4: regs[ra] <= {28'd0, trap_cause}
+                        //   rd=0: trap_vec     <= imm[9:0]
+                        //   rd=1: epc          <= imm[9:0]
+                        //   rd=2: sp           <= imm[9:0]
+                        //   rd=3: UART TX      <= regs[ra][7:0]
+                        //   rd=4: regs[ra]     <= {28'd0, trap_cause}
+                        //   rd=5: timer_period <= imm[15:0]; timer_cnt <= 0
+                        //   rd=6: regs[ra]     <= {22'd0, epc}
+                        //   rd=7: epc          <= regs[ra][9:0]
                         if (user_mode) begin
                             epc <= pc; trap_cause <= 4'd3; user_mode <= 1'b0; pc <= trap_vec;
                         end else begin
@@ -232,6 +249,9 @@ module cpu32_os_mmu (
                                 3'd2: sp       <= imm[9:0];
                                 3'd3: begin uart_tx_valid <= 1'b1; uart_tx_byte <= regs[ra][7:0]; end
                                 3'd4: regs[ra] <= {28'd0, trap_cause};
+                                3'd5: begin timer_period <= imm[15:0]; timer_cnt <= 16'd0; end
+                                3'd6: regs[ra] <= {22'd0, epc};
+                                3'd7: epc      <= regs[ra][9:0];
                             endcase
                             pc <= pc + 10'd1;
                         end
