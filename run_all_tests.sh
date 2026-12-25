@@ -228,6 +228,20 @@ rm -f /tmp/neural_linux_soc_ci
 echo "PASS"
 PASS=$((PASS + 1))
 
+printf "  [C++ 4K]  4,096-Core Bit-Sliced Neural CPU   ... "
+g++ -O3 -pthread "${ROOT}/neural_alu/neural_riscv_4096core.cpp" -o /tmp/neural_4096_ci
+/tmp/neural_4096_ci > /dev/null
+rm -f /tmp/neural_4096_ci
+echo "PASS"
+PASS=$((PASS + 1))
+
+printf "  [C++ 8K]  8K UHD (33.18M px) Neural GPU v6   ... "
+g++ -O3 -pthread "${ROOT}/neural_gpu/neural_gpu_8k_extreme.cpp" -o /tmp/neural_gpu_8k_ci
+/tmp/neural_gpu_8k_ci > /dev/null
+rm -f /tmp/neural_gpu_8k_ci
+echo "PASS"
+PASS=$((PASS + 1))
+
 echo "============================================================"
 echo "  SUCCÈS TOTAL : ${PASS}/${PASS} VÉRIFICATIONS PASS !"
 echo "============================================================"
