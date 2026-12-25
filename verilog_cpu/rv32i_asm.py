@@ -18,12 +18,26 @@ REG_MAP.update({
     "s10": 26, "s11": 27, "t3": 28, "t4": 29, "t5": 30, "t6": 31,
 })
 
+FREG_MAP = {f"f{i}": i for i in range(32)}
+FREG_MAP.update({
+    "ft0": 0, "ft1": 1, "ft2": 2, "ft3": 3, "ft4": 4, "ft5": 5, "ft6": 6, "ft7": 7,
+    "fs0": 8, "fs1": 9, "fa0": 10, "fa1": 11, "fa2": 12, "fa3": 13, "fa4": 14, "fa5": 15,
+    "fa6": 16, "fa7": 17, "fs2": 18, "fs3": 19, "fs4": 20, "fs5": 21,
+})
+
 
 def r(tok: str) -> int:
     t = tok.lower().strip()
     if t not in REG_MAP:
         raise ValueError(f"Registre RV32I inconnu : {tok}")
     return REG_MAP[t]
+
+
+def fr(tok: str) -> int:
+    t = tok.lower().strip()
+    if t not in FREG_MAP:
+        raise ValueError(f"Registre FP32 RV32F inconnu : {tok}")
+    return FREG_MAP[t]
 
 
 def enc_r(funct7: int, rs2: int, rs1: int, funct3: int, rd: int, op: int = 0b0110011) -> int:
@@ -141,6 +155,22 @@ def assemble(src: str) -> list[int]:
             words.append(enc_j(target - pc, r(a[0])))
         elif op == "jalr":
             words.append(enc_i(int(a[2], 0), r(a[1]), 0, r(a[0]), 0b1100111))
+        elif op == "flw":
+            off, base = parse_mem(a[1])
+            words.append(enc_i(off, base, 2, fr(a[0]), 0b0000111))
+        elif op == "fsw":
+            off, base = parse_mem(a[1])
+            words.append(enc_s(off, fr(a[0]), base, 2, 0b0100111))
+        elif op == "fadd.s":
+            words.append(enc_r(0x00, fr(a[2]), fr(a[1]), 0, fr(a[0]), 0b1010011))
+        elif op == "fsub.s":
+            words.append(enc_r(0x04, fr(a[2]), fr(a[1]), 0, fr(a[0]), 0b1010011))
+        elif op == "fmul.s":
+            words.append(enc_r(0x08, fr(a[2]), fr(a[1]), 0, fr(a[0]), 0b1010011))
+        elif op == "fmv.x.w":
+            words.append(enc_r(0x70, 0, fr(a[1]), 0, r(a[0]), 0b1010011))
+        elif op == "fmv.w.x":
+            words.append(enc_r(0x78, 0, r(a[1]), 0, fr(a[0]), 0b1010011))
         elif op == "ebreak":
             words.append(0x00100073)
         else:
