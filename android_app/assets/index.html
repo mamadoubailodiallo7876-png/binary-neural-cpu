@@ -175,7 +175,39 @@
     </div>
   </section>
 
-  <!-- TAB 2: NEURAL VM 16x16 SCREEN -->
+  <!-- TAB 2: FINGER-DRAW 0-9 NPU CLASSIFIER -->
+  <section id="tab-draw" class="tab-panel">
+    <div class="card">
+      <div class="label">Dessine un chiffre (0–9) au doigt — NPU INT16</div>
+      <canvas id="draw-canvas" width="256" height="256" style="touch-action:none;"></canvas>
+      <div class="pill-row" style="margin-top:8px;">
+        <div class="pill" onclick="clearDraw()">Effacer</div>
+        <div class="pill active" onclick="runDigitClassify()">Reconnaître</div>
+      </div>
+      <div class="preset-row" style="justify-content:center;">
+        <span class="preset" onclick="loadDigitTemplate(0)">0</span>
+        <span class="preset" onclick="loadDigitTemplate(1)">1</span>
+        <span class="preset" onclick="loadDigitTemplate(2)">2</span>
+        <span class="preset" onclick="loadDigitTemplate(3)">3</span>
+        <span class="preset" onclick="loadDigitTemplate(4)">4</span>
+        <span class="preset" onclick="loadDigitTemplate(5)">5</span>
+        <span class="preset" onclick="loadDigitTemplate(6)">6</span>
+        <span class="preset" onclick="loadDigitTemplate(7)">7</span>
+        <span class="preset" onclick="loadDigitTemplate(8)">8</span>
+        <span class="preset" onclick="loadDigitTemplate(9)">9</span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="label">Prédiction du NPU INT16 (poids SoC Verilog)</div>
+      <div style="display:flex;align-items:baseline;justify-content:space-between;">
+        <div id="digit-pred" class="res-big">—</div>
+        <div id="digit-score" style="font-size:12px;color:var(--muted);"></div>
+      </div>
+      <div id="digit-bars" style="margin-top:10px;"></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: NEURAL VM 16x16 SCREEN -->
   <section id="tab-vm" class="tab-panel">
     <div class="card">
       <div class="label">Écran virtuel 16×16 du Neural VM</div>
@@ -194,10 +226,10 @@
     </div>
   </section>
 
-  <!-- TAB 3: BENCHMARKS -->
+  <!-- TAB 4: BENCHMARKS -->
   <section id="tab-bench" class="tab-panel">
     <div class="card">
-      <div class="label">Progression réelle : IA → C++ → Verilog → NPU 16×16</div>
+      <div class="label">Progression réelle : IA → C++ → Verilog → SoC NPU 16×16</div>
 
       <div class="bench-item">
         <div class="bench-head"><span>1. Neural VM Python (PyTorch)</span><span>50 ops/s</span></div>
@@ -214,42 +246,42 @@
       <div class="bench-item">
         <div class="bench-head"><span>3. Verilog 4 cœurs monocycle</span><span>0,40 GOPS</span></div>
         <div class="bench-sub">FPGA @ 100 MHz — 4,00 IPC exact</div>
-        <div class="bar-bg"><div class="bar-fill" style="width:28%"></div></div>
+        <div class="bar-bg"><div class="bar-fill" style="width:26%"></div></div>
       </div>
 
       <div class="bench-item">
         <div class="bench-head"><span>4. Verilog 4 cœurs Pipeliné + BP 2-bit</span><span>1,38 GOPS</span></div>
         <div class="bench-sub">5 étages + BTB 64 — 99 % précision prédiction @ 350 MHz</div>
-        <div class="bar-bg"><div class="bar-fill" style="width:42%"></div></div>
+        <div class="bar-bg"><div class="bar-fill" style="width:40%"></div></div>
       </div>
 
       <div class="bench-item">
         <div class="bench-head"><span>5. Verilog 4 cœurs Superscalaire + L1</span><span>1,95 GOPS</span></div>
         <div class="bench-sub">8 ALU Dual-Issue (5,58 IPC) + Cache L1 90 % Hit Rate</div>
-        <div class="bar-bg"><div class="bar-fill" style="width:55%"></div></div>
+        <div class="bar-bg"><div class="bar-fill" style="width:52%"></div></div>
       </div>
 
       <div class="bench-item">
         <div class="bench-head"><span>6. Verilog 4 cœurs SIMD 128 bits</span><span>9,53 GOPS</span></div>
         <div class="bench-sub">16 voies 32-bit (VMAC / VDOT) — 27,2 ops/cycle</div>
-        <div class="bar-bg"><div class="bar-fill" style="width:72%"></div></div>
+        <div class="bar-bg"><div class="bar-fill" style="width:68%"></div></div>
       </div>
 
       <div class="bench-item">
         <div class="bench-head"><span>7. NPU Systolic Array 8×8</span><span>36,76 GOPS</span></div>
         <div class="bench-sub">64 PE MAC parallèles + ReLU matériel (105 ops/cycle)</div>
-        <div class="bar-bg"><div class="bar-fill" style="width:86%"></div></div>
+        <div class="bar-bg"><div class="bar-fill" style="width:84%"></div></div>
       </div>
 
       <div class="bench-item" style="margin-bottom:0;">
-        <div class="bench-head"><span style="color:var(--ok);">8. NPU Systolic Array 16×16</span><span style="color:var(--ok);">102,40 GOPS</span></div>
-        <div class="bench-sub">256 PE MAC (pic 179 GOPS FPGA / 1,02 TOPS @ 2 GHz ASIC !)</div>
+        <div class="bench-head"><span style="color:var(--ok);">8. SoC IA Complet + NPU 16×16</span><span style="color:var(--ok);">102,40 GOPS</span></div>
+        <div class="bench-sub">CPU + MMIO + DMA + 256 MAC + Argmax : 16 chiffres 0–9 en 320 ns (50M img/s)</div>
         <div class="bar-bg"><div class="bar-fill" style="width:100%;background:linear-gradient(90deg,#34D399,#38BDF8);"></div></div>
       </div>
     </div>
 
     <div class="card">
-      <div class="label">Dépôt GitHub</div>
+      <div class="label">Dépôt GitHub (v1.1.0)</div>
       <div style="font-size:13px;color:#7DD3FC;word-break:break-all;">
         github.com/mamadoubailodiallo7876-png/binary-neural-cpu
       </div>
@@ -258,9 +290,10 @@
 </div>
 
 <nav>
-  <button class="active" onclick="switchTab('alu', this)"><span class="ico">⚡</span>Neural ALU</button>
-  <button onclick="switchTab('vm', this)"><span class="ico">🖥️</span>Écran VM</button>
-  <button onclick="switchTab('bench', this)"><span class="ico">📊</span>Benchmarks</button>
+  <button class="active" onclick="switchTab('alu', this)"><span class="ico">⚡</span>ALU</button>
+  <button onclick="switchTab('draw', this)"><span class="ico">✍️</span>IA 0–9</button>
+  <button onclick="switchTab('vm', this)"><span class="ico">🖥️</span>Écran</button>
+  <button onclick="switchTab('bench', this)"><span class="ico">📊</span>Bench</button>
 </nav>
 
 <script>
@@ -331,7 +364,95 @@
     document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     if (name === 'vm') drawSprite('smiley');
+    if (name === 'draw') renderDrawGrid();
   }
+
+  // ---- 8x8 Finger-Draw NPU Digit Classifier ----
+  const drawGrid = new Uint8Array(64);
+  const DIGIT_TEMPLATES = [
+    ["  ####  "," ##  ## ","##    ##","##    ##","##    ##","##    ##"," ##  ## ","  ####  "],
+    ["   ##   ","  ###   "," ####   ","   ##   ","   ##   ","   ##   ","   ##   "," ###### "],
+    ["  ####  "," ##  ## ","     ## ","    ##  ","   ##   ","  ##    "," ##     "," ###### "],
+    ["  ####  "," ##  ## ","     ## ","   ###  ","     ## ","     ## "," ##  ## ","  ####  "],
+    ["    ##  ","   ###  ","  ####  "," ## ##  ","####### ","    ##  ","    ##  ","    ##  "],
+    [" ###### "," ##     "," #####  ","     ## ","     ## ","     ## "," ##  ## ","  ####  "],
+    ["  ####  "," ##     "," ##     "," #####  "," ##  ## "," ##  ## "," ##  ## ","  ####  "],
+    [" ###### ","     ## ","    ##  ","   ##   ","   ##   ","  ##    ","  ##    ","  ##    "],
+    ["  ####  "," ##  ## "," ##  ## ","  ####  "," ##  ## "," ##  ## "," ##  ## ","  ####  "],
+    ["  ####  "," ##  ## "," ##  ## ","  ##### ","     ## ","     ## "," ##  ## ","  ####  "]
+  ];
+
+  function renderDrawGrid() {
+    const cv = document.getElementById('draw-canvas');
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    const sz = 32;
+    ctx.fillStyle = '#060913';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x++) {
+        const on = drawGrid[y * 8 + x] === 1;
+        ctx.fillStyle = on ? '#34D399' : '#111A30';
+        ctx.fillRect(x * sz + 2, y * sz + 2, sz - 4, sz - 4);
+      }
+    }
+  }
+
+  function clearDraw() {
+    drawGrid.fill(0);
+    renderDrawGrid();
+    document.getElementById('digit-pred').textContent = '—';
+    document.getElementById('digit-score').textContent = '';
+    document.getElementById('digit-bars').innerHTML = '';
+  }
+
+  function loadDigitTemplate(d) {
+    const t = DIGIT_TEMPLATES[d];
+    for (let y = 0; y < 8; y++)
+      for (let x = 0; x < 8; x++)
+        drawGrid[y * 8 + x] = (t[y][x] === '#') ? 1 : 0;
+    renderDrawGrid();
+    runDigitClassify();
+  }
+
+  function runDigitClassify() {
+    if (typeof NeuralBridge === 'undefined') return;
+    let bits = '';
+    for (let i = 0; i < 64; i++) bits += drawGrid[i] ? '1' : '0';
+    const data = JSON.parse(NeuralBridge.classifyDigit(bits));
+    if (!data.ok) return;
+    document.getElementById('digit-pred').textContent = 'Chiffre : ' + data.digit;
+    document.getElementById('digit-score').textContent = 'Score NPU : ' + data.score;
+    const maxS = Math.max(1, ...data.scores);
+    let html = '';
+    for (let d = 0; d < 10; d++) {
+      const pct = Math.round((data.scores[d] / maxS) * 100);
+      const isWin = d === data.digit;
+      html += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;font-size:12px;">'
+        + '<span style="width:14px;font-weight:800;color:' + (isWin ? '#34D399' : '#94A3B8') + '">' + d + '</span>'
+        + '<div class="bar-bg" style="flex:1;height:8px;"><div class="bar-fill" style="width:' + pct + '%;'
+        + (isWin ? 'background:#34D399;' : '') + '"></div></div>'
+        + '<span style="width:42px;text-align:right;color:#94A3B8;font-family:monospace;">' + data.scores[d] + '</span></div>';
+    }
+    document.getElementById('digit-bars').innerHTML = html;
+  }
+
+  (function setupDrawTouch() {
+    const cv = document.getElementById('draw-canvas');
+    let drawing = false;
+    function paintAt(clientX, clientY) {
+      const rect = cv.getBoundingClientRect();
+      const x = Math.floor(((clientX - rect.left) / rect.width) * 8);
+      const y = Math.floor(((clientY - rect.top) / rect.height) * 8);
+      if (x >= 0 && x < 8 && y >= 0 && y < 8) {
+        drawGrid[y * 8 + x] = 1;
+        renderDrawGrid();
+      }
+    }
+    cv.addEventListener('pointerdown', e => { drawing = true; paintAt(e.clientX, e.clientY); });
+    cv.addEventListener('pointermove', e => { if (drawing) paintAt(e.clientX, e.clientY); });
+    window.addEventListener('pointerup', () => { if (drawing) { drawing = false; runDigitClassify(); } });
+  })();
 
   const SPRITES = {
     smiley: [

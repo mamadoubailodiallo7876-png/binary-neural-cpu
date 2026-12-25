@@ -29,20 +29,20 @@ javac --release 11 \
   "${BUILD}/gen/com/binaryneural/cpu/R.java" \
   "${APP_DIR}/src/com/binaryneural/cpu/NeuralWeights.java" \
   "${APP_DIR}/src/com/binaryneural/cpu/NeuralALU.java" \
+  "${APP_DIR}/src/com/binaryneural/cpu/DigitClassifier.java" \
   "${APP_DIR}/src/com/binaryneural/cpu/MainActivity.java"
 
-echo "[4/6] Running quick JVM sanity test on NeuralALU.java..."
-java -cp "${BUILD}/classes" -e "" 2>/dev/null || true
+echo "[4/6] Running quick JVM sanity test on NeuralALU.java & DigitClassifier.java..."
 python3 -c '
-import subprocess, json
 code = """
 import com.binaryneural.cpu.NeuralALU;
+import com.binaryneural.cpu.DigitClassifier;
 public class QuickTest {
   public static void main(String[] args) {
     NeuralALU alu = new NeuralALU();
     System.out.println(alu.computeJson("65535", "*", "65535", 16));
-    System.out.println(alu.computeJson("18446744073709551615", "sqrt", "0", 64));
-    System.out.println(alu.computeJson("3", "^", "40", 64));
+    String digit0 = "0011110001100110110000111100001111000011110000110110011000111100";
+    System.out.println(DigitClassifier.classifyJson(digit0));
   }
 }
 """
@@ -75,7 +75,7 @@ if [ ! -f "${KEYSTORE}" ]; then
     -dname "CN=Binary Neural CPU, OU=Dev, O=BinaryNeural, L=Dakar, C=SN"
 fi
 
-OUT_APK="${APP_DIR}/BinaryNeuralCPU-v1.0.0.apk"
+OUT_APK="${APP_DIR}/BinaryNeuralCPU-v1.1.0.apk"
 "${BT}/apksigner" sign \
   --ks "${KEYSTORE}" \
   --ks-key-alias binaryneural \

@@ -16,6 +16,11 @@ public class MainActivity extends Activity {
         public String compute(String a, String op, String b, int bits) {
             return neuralAlu.computeJson(a, op, b, bits);
         }
+
+        @JavascriptInterface
+        public String classifyDigit(String bits64) {
+            return DigitClassifier.classifyJson(bits64);
+        }
     }
 
     @Override
