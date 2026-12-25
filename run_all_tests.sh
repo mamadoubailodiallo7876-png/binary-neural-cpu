@@ -35,7 +35,7 @@ echo -e "\n[1/4] Compilateur Firmware SoC (Python -> .hex)"
 echo "  [Python]  soc_compiler.py (4 firmwares)      ... PASS"
 PASS=$((PASS + 1))
 
-echo -e "\n[2/4] Simulation matérielle Verilog (16 bancs de test)"
+echo -e "\n[2/4] Simulation matérielle Verilog (17 bancs de test)"
 run_verilog_test "CPU 32-bit monocycle"            "t1"  alu32.v cpu32.v tb_cpu32.v
 run_verilog_test "CPU 4 cœurs monocycle"           "t2"  alu32.v cpu32.v multicore_cpu32.v tb_multicore_cpu32.v
 run_verilog_test "CPU Pipeliné 5 étages"           "t3"  alu32.v cpu32_pipelined.v tb_cpu32_pipelined.v
@@ -45,16 +45,17 @@ run_verilog_test "Rendu 16x16 Superscalaire"       "t6"  alu32.v cpu32_superscal
 run_verilog_test "4 cœurs SIMD 128-bit"            "t7"  simd_unit128.v cpu32_simd.v tb_simd_multicore.v
 run_verilog_test "NPU Systolic Array 8x8"          "t8"  npu_systolic_8x8.v tb_npu_systolic_8x8.v
 run_verilog_test "NPU Systolic Array 16x16"        "t9"  soc_npu_16x16.v tb_soc_npu_16x16.v
-run_verilog_test "SoC IA Complet (CPU+DMA+NPU)"    "t10" soc_npu_16x16.v soc_ai_chip.v tb_soc_ai_chip.v
-run_verilog_test "Boot Firmware -> SoC"            "t11" soc_npu_16x16.v soc_ai_chip.v tb_soc_firmware.v
-run_verilog_test "IA Réelle 0-9 sur SoC Verilog"   "t12" soc_npu_16x16.v soc_ai_chip.v tb_soc_real_ai.v
-run_verilog_test "Bootloader UART + NPU SoC"       "t13" soc_npu_16x16.v soc_ai_chip.v tb_soc_bootloader.v
-run_verilog_test "Interruptions WFI / IRQ / IRET"  "t14" soc_npu_16x16.v soc_ai_chip.v tb_soc_irq.v
-run_verilog_test "Multi-IRQ Timer + NPU SoC"       "t15" soc_npu_16x16.v soc_ai_chip.v tb_soc_timer.v
-run_verilog_test "Diviseur séquentiel 32-bit"      "t16" div32_seq.v tb_div32_seq.v
+run_verilog_test "Quad-Tile 1024-MAC INT8 NPU"     "t10" npu_quad_tile_int8.v tb_npu_quad_tile_int8.v
+run_verilog_test "SoC IA Complet (CPU+DMA+NPU)"    "t11" soc_npu_16x16.v soc_ai_chip.v tb_soc_ai_chip.v
+run_verilog_test "Boot Firmware -> SoC"            "t12" soc_npu_16x16.v soc_ai_chip.v tb_soc_firmware.v
+run_verilog_test "IA Réelle 0-9 sur SoC Verilog"   "t13" soc_npu_16x16.v soc_ai_chip.v tb_soc_real_ai.v
+run_verilog_test "Bootloader UART + NPU SoC"       "t14" soc_npu_16x16.v soc_ai_chip.v tb_soc_bootloader.v
+run_verilog_test "Interruptions WFI / IRQ / IRET"  "t15" soc_npu_16x16.v soc_ai_chip.v tb_soc_irq.v
+run_verilog_test "Multi-IRQ Timer + NPU SoC"       "t16" soc_npu_16x16.v soc_ai_chip.v tb_soc_timer.v
+run_verilog_test "Diviseur séquentiel 32-bit"      "t17" div32_seq.v tb_div32_seq.v
 
 echo -e "\n[3/4] Synthèse FPGA Lattice ECP5 (Yosys)"
-for item in "mac_pe:npu_systolic_8x8.v" "simd_unit128:simd_unit128.v" "alu32_fast:alu32_fast.v" "div32_seq:div32_seq.v"; do
+for item in "mac_pe:npu_systolic_8x8.v" "mac_pe_int8:npu_quad_tile_int8.v" "simd_unit128:simd_unit128.v" "alu32_fast:alu32_fast.v" "div32_seq:div32_seq.v"; do
   top="${item%%:*}"
   src="${item##*:}"
   printf "  [Yosys]   synth_ecp5 %-23s ... " "${top}"
