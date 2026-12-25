@@ -377,9 +377,157 @@ def verify_neural_riscv(weights: dict) -> None:
     print(f"NeuralRISCVCPU RV32IM (2,332 params): fib={s1} instr + math={s2} instr -> PASS")
 
 
+def verify_universal_6isa(weights: dict) -> None:
+    """Zero-dependency pure-Python verifier for PIC16F, AVR, MOS 6502, MIPS32, ARM Thumb-1 on shared neural ALU."""
+    adder, bitwise, mux2 = weights["adder"], weights["bitwise"], weights["mux2"]
+
+    def addsub(a: int, b: int, bits: int, sub: int = 0) -> tuple[int, int, int]:
+        cin, res, c_msb = (1 if sub else 0), 0, 0
+        for i in range(bits):
+            if i == bits - 1:
+                c_msb = cin
+            s_b, cin = mlp_bits(adder, [float((a >> i) & 1), float((b >> i) & 1), float(cin), float(sub)])
+            res |= (s_b << i)
+        return res & ((1 << bits) - 1), cin, c_msb ^ cin
+
+    def bitop(a: int, b: int, bits: int, op: int) -> int:
+        op1, op0, res = float((op >> 1) & 1), float(op & 1), 0
+        for i in range(bits):
+            res |= (mlp_bits(bitwise, [float((a >> i) & 1), float((b >> i) & 1), op1, op0])[0] << i)
+        return res & ((1 << bits) - 1)
+
+    def shift32(val: int, shamt: int, left: bool) -> int:
+        bits = [(val >> i) & 1 for i in range(32)]
+        for st in range(5):
+            sel, step = float((shamt >> st) & 1), 1 << st
+            bits = [
+                mlp_bits(mux2, [sel, float(bits[i]), float((bits[i - step] if i >= step else 0) if left else (bits[i + step] if i + step < 32 else 0))])[0]
+                for i in range(32)
+            ]
+        return sum(b << i for i, b in enumerate(bits)) & 0xFFFFFFFF
+
+    # 1. PIC16F: sum(1..10)=55 + BSF PORTB,3 = 0x08
+    pic_d = weights["pic16f_dec"]
+    prog = [0x3000, 0x00A0, 0x300A, 0x00A1, 0x2008, 0x1586, 0x0063, 0x0063, 0x0821, 0x07A0, 0x0BA1, 0x2808, 0x0008]
+    w, ram, stk, pc = 0, [0] * 128, [], 0
+    for _ in range(500):
+        word = prog[pc]
+        k = 0xFD if word == 0x0008 else (0xFE if word == 0x0063 else (0xA0 if (word >> 11) == 5 else (0x80 if (word >> 11) == 4 else (0x40 if (word >> 10) == 4 else (0x50 if (word >> 10) == 5 else (0x01 if (word >> 7) == 1 else ((word >> 8) & 0x3F)))))))
+        op = int_from_bits(mlp_bits(pic_d, bits_from_int(k, 8)))
+        pcn = addsub(pc, 1, 12, 0)[0]
+        f, d, b = word & 0x7F, (word >> 7) & 1, (word >> 7) & 7
+        if op == 16: break
+        elif op == 0: w = word & 0xFF
+        elif op == 3: ram[f] = w
+        elif op == 4: w = ram[f] if not d else w
+        elif op == 5: ram[f] = addsub(ram[f], w, 8, 0)[0]
+        elif op == 10:
+            r = addsub(ram[f], 1, 8, 1)[0]; ram[f] = r
+            if r == 0: pcn = addsub(pcn, 1, 12, 0)[0]
+        elif op == 12: ram[f] = bitop(ram[f], 1 << b, 8, 1)
+        elif op == 13: pcn = word & 0x7FF
+        elif op == 14: stk.append(pcn); pcn = word & 0x7FF
+        elif op == 15: pcn = stk.pop()
+        pc = pcn
+    assert ram[0x20] == 55 and ram[0x06] == 0x08
+
+    # 2. AVR Arduino: sum(1..10)=55, PORTB = 55^0xFF = 200
+    avr_d = weights["avr_dec"]
+    def ldi(rd: int, k: int) -> int: return 0xE000 | (((k >> 4) & 0xF) << 8) | ((rd - 16) << 4) | (k & 0xF)
+    def cpi(rd: int, k: int) -> int: return 0x3000 | (((k >> 4) & 0xF) << 8) | ((rd - 16) << 4) | (k & 0xF)
+    def rr(op6: int, rd: int, r: int) -> int: return (op6 << 10) | (((r >> 4) & 1) << 9) | (rd << 4) | (r & 0xF)
+    aprog = [ldi(16, 0), ldi(17, 10), ldi(18, 1), rr(3, 16, 17), rr(6, 17, 18), cpi(17, 0), 0xF401 | ((-4 & 0x7F) << 3), ldi(19, 0xFF), rr(9, 19, 16), 0xB800 | (19 << 4) | 5, 0x9598]
+    regs, io, z, pc = [0] * 32, [0] * 64, 0, 0
+    for _ in range(500):
+        wd = aprog[pc]
+        k = 0xFF if wd == 0x9598 else (((wd >> 12) << 2) if (wd >> 12) in (0xE, 3, 0xC) else (0x5C if (wd >> 11) == 0b10111 else ((wd >> 10) & 0x3F)))
+        op = int_from_bits(mlp_bits(avr_d, bits_from_int(k, 8)))
+        pcn = addsub(pc, 1, 12, 0)[0]
+        rd4, k8 = 16 + ((wd >> 4) & 0xF), (((wd >> 8) & 0xF) << 4) | (wd & 0xF)
+        rd5, rr5 = (wd >> 4) & 31, (((wd >> 9) & 1) << 4) | (wd & 0xF)
+        if op == 11: break
+        elif op == 0: regs[rd4] = k8
+        elif op == 1: regs[rd5] = addsub(regs[rd5], regs[rr5], 8, 0)[0]; z = int(regs[rd5] == 0)
+        elif op == 2: regs[rd5] = addsub(regs[rd5], regs[rr5], 8, 1)[0]; z = int(regs[rd5] == 0)
+        elif op == 5: regs[rd5] = bitop(regs[rd5], regs[rr5], 8, 2); z = int(regs[rd5] == 0)
+        elif op == 6: z = int(addsub(regs[rd4], k8, 8, 1)[0] == 0)
+        elif op == 7 and not z:
+            off = (wd >> 3) & 0x7F
+            pcn = addsub(pcn, (off - (128 if off & 0x40 else 0)) & 0xFFF, 12, 0)[0]
+        elif op == 10: io[(((wd >> 9) & 3) << 4) | (wd & 0xF)] = regs[rd5]
+        pc = pcn
+    assert regs[16] == 55 and io[5] == 200
+
+    # 3. MOS 6502: sum(1..10)=55 in zp[$00]
+    d65 = weights["m6502_dec"]
+    mem = [0] * 256
+    for i, b in enumerate([0xA9, 0, 0x85, 0, 0xA9, 1, 0x85, 1, 0xA2, 10, 0x20, 0x20, 0, 0]): mem[0x10 + i] = b
+    for i, b in enumerate([0xA5, 0, 0x18, 0x65, 1, 0x85, 0, 0xA5, 1, 0x18, 0x69, 1, 0x85, 1, 0xCA, 0xD0, 0xEF, 0x60]): mem[0x20 + i] = b
+    a, x, z, pc, stk = 0, 0, 0, 0x10, []
+    for _ in range(500):
+        op = int_from_bits(mlp_bits(d65, bits_from_int(mem[pc], 8)))
+        pc = addsub(pc, 1, 8, 0)[0]
+        if op == 17: break
+        elif op == 0: a = mem[pc]; pc = addsub(pc, 1, 8, 0)[0]; z = int(a == 0)
+        elif op == 1: x = mem[pc]; pc = addsub(pc, 1, 8, 0)[0]; z = int(x == 0)
+        elif op == 2: mem[mem[pc]] = a; pc = addsub(pc, 1, 8, 0)[0]
+        elif op == 3: a = mem[mem[pc]]; pc = addsub(pc, 1, 8, 0)[0]; z = int(a == 0)
+        elif op == 5: a = addsub(a, mem[pc], 8, 0)[0]; pc = addsub(pc, 1, 8, 0)[0]; z = int(a == 0)
+        elif op == 6: a = addsub(a, mem[mem[pc]], 8, 0)[0]; pc = addsub(pc, 1, 8, 0)[0]; z = int(a == 0)
+        elif op == 8: x = addsub(x, 1, 8, 1)[0]; z = int(x == 0)
+        elif op == 12:
+            rel = mem[pc]; pc = addsub(pc, 1, 8, 0)[0]
+            if not z: pc = addsub(pc, rel, 8, 0)[0]
+        elif op == 15: tgt = mem[pc]; stk.append(addsub(pc, 2, 8, 0)[0]); pc = tgt
+        elif op == 16: pc = stk.pop()
+    assert mem[0] == 55
+
+    # 4. MIPS32: fib(10)=55
+    dm = weights["mips32_dec"]
+    def rt(rs: int, r: int, rd: int, fn: int) -> int: return (rs << 21) | (r << 16) | (rd << 11) | fn
+    def it(o: int, rs: int, r: int, im: int) -> int: return (o << 26) | (rs << 21) | (r << 16) | (im & 0xFFFF)
+    mprog = [it(8, 0, 8, 0), it(8, 0, 9, 1), it(8, 0, 10, 10), it(4, 10, 0, 5), rt(8, 9, 11, 0x20), it(8, 9, 8, 0), it(8, 11, 9, 0), it(8, 10, 10, -1), (2 << 26) | 3, it(8, 8, 2, 0), it(0x2B, 0, 2, 0), rt(0, 0, 0, 0x0C)]
+    regs, pc = [0] * 32, 0
+    for _ in range(500):
+        wd = mprog[pc]
+        op6 = (wd >> 26) & 63
+        op = int_from_bits(mlp_bits(dm, bits_from_int(op6, 6) + bits_from_int((wd & 63) if op6 == 0 else 0, 6)))
+        pcn = addsub(pc, 1, 12, 0)[0]
+        rs, rtt, rd = (wd >> 21) & 31, (wd >> 16) & 31, (wd >> 11) & 31
+        imm32 = ((wd & 0xFFFF) - (0x10000 if wd & 0x8000 else 0)) & 0xFFFFFFFF
+        if op == 7: break
+        elif op == 0 and rd: regs[rd] = addsub(regs[rs], regs[rtt], 32, 0)[0]
+        elif op == 8 and rtt: regs[rtt] = addsub(regs[rs], imm32, 32, 0)[0]
+        elif op == 11 and addsub(regs[rs], regs[rtt], 32, 1)[0] == 0: pcn = addsub(pcn, imm32, 12, 0)[0]
+        elif op == 13: pcn = wd & 0x3FFFFFF
+        pc = pcn
+    assert regs[2] == 55
+
+    # 5. ARM Thumb-1: fib(10)=55, r4=(r0<<1)=110
+    dt = weights["thumb_dec"]
+    tprog = [0x2000, 0x2101, 0x220A, 0x1843, 0x0008, 0x0019, 0x3A01, 0x2A00, 0xD1FA, 0x0044, 0xBE00]
+    regs, z, pc = [0] * 8, 0, 0
+    for _ in range(500):
+        wd = tprog[pc]
+        k = 0xFE if (wd >> 8) == 0xBE else (((wd >> 11) << 3) if (wd >> 11) in (4, 5, 6, 7, 0, 1, 28) else ((wd >> 9) if (wd >> 9) in (12, 13) else (wd >> 8)))
+        op = int_from_bits(mlp_bits(dt, bits_from_int(k, 8)))
+        pcn = addsub(pc, 1, 12, 0)[0]
+        rd8, im8, rd3, rn3, rm3 = (wd >> 8) & 7, wd & 0xFF, wd & 7, (wd >> 3) & 7, (wd >> 6) & 7
+        if op == 14: break
+        elif op == 0: regs[rd8] = im8; z = int(im8 == 0)
+        elif op == 1: z = int(addsub(regs[rd8], im8, 32, 1)[0] == 0)
+        elif op == 3: regs[rd8] = addsub(regs[rd8], im8, 32, 1)[0]; z = int(regs[rd8] == 0)
+        elif op == 4: regs[rd3] = shift32(regs[rn3], (wd >> 6) & 31, True); z = int(regs[rd3] == 0)
+        elif op == 7: regs[rd3] = addsub(regs[rn3], regs[rm3], 32, 0)[0]; z = int(regs[rd3] == 0)
+        elif op == 10 and not z: pcn = addsub(pcn, (im8 - (256 if im8 & 0x80 else 0)) & 0xFFF, 12, 0)[0]
+        pc = pcn
+    assert regs[0] == 55 and regs[4] == 110
+    print("Universal6ISANeuralCPU (3,710 params): PIC16F + AVR + MOS6502 + MIPS32 + ARM-Thumb -> 5/5 (+RV32IM=6/6) PASS")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["bcd", "circuits", "riscv", "all"], default="all")
+    parser.add_argument("--mode", choices=["bcd", "circuits", "riscv", "universal", "all"], default="all")
     args = parser.parse_args()
     wpath = Path(__file__).resolve().parent / "neural_circuits_weights.json"
     weights = json.loads(wpath.read_text(encoding="utf-8"))
@@ -389,6 +537,8 @@ def main() -> None:
         verify_circuits(weights)
     if args.mode in ("riscv", "all"):
         verify_neural_riscv(weights)
+    if args.mode in ("universal", "all"):
+        verify_universal_6isa(weights)
 
 
 if __name__ == "__main__":

@@ -121,6 +121,11 @@ python3 "${ROOT}/neural_alu/verify_neural_circuits.py" --mode riscv > /dev/null
 echo "PASS"
 PASS=$((PASS + 1))
 
+printf "  [Neural]  CPU Universel 6-ISA (PIC/AVR/ARM)  ... "
+python3 "${ROOT}/neural_alu/verify_neural_circuits.py" --mode universal > /dev/null
+echo "PASS"
+PASS=$((PASS + 1))
+
 echo "============================================================"
 echo "  SUCCÈS TOTAL : ${PASS}/${PASS} VÉRIFICATIONS PASS !"
 echo "============================================================"
