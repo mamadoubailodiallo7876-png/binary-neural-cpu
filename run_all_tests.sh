@@ -37,8 +37,11 @@ PASS=$((PASS + 1))
 (cd "${VDIR}" && python3 minic_compiler.py ai_app.c --emit-asm ai_app.asm -o ai_app.hex > /dev/null && python3 minic_compiler.py deep_mlp_app.c --emit-asm deep_mlp_app.asm -o deep_mlp_app.hex > /dev/null && python3 minic_compiler.py llm_soc_app.c --emit-asm llm_soc_app.asm -o llm_soc_app.hex > /dev/null)
 echo "  [Python]  minic_compiler.py (3 apps C)       ... PASS"
 PASS=$((PASS + 1))
+(cd "${VDIR}" && python3 rv32i_asm.py rv32i_fib.s -o rv32i_fib.hex > /dev/null)
+echo "  [Python]  rv32i_asm.py (RISC-V RV32I)        ... PASS"
+PASS=$((PASS + 1))
 
-echo -e "\n[2/4] Simulation matérielle Verilog (28 bancs de test)"
+echo -e "\n[2/4] Simulation matérielle Verilog (29 bancs de test)"
 run_verilog_test "CPU 32-bit monocycle"            "t1"  alu32.v cpu32.v tb_cpu32.v
 run_verilog_test "CPU 4 cœurs monocycle"           "t2"  alu32.v cpu32.v multicore_cpu32.v tb_multicore_cpu32.v
 run_verilog_test "CPU Pipeliné 5 étages"           "t3"  alu32.v cpu32_pipelined.v tb_cpu32_pipelined.v
@@ -67,9 +70,10 @@ run_verilog_test "Mini-LLM + KV-Cache Matériel"    "t25" transformer_attn_engin
 run_verilog_test "SoC Flagship Vision+LLM+VGA"     "t26" npu_quad_tile_int8.v transformer_attn_engine.v mini_llm_chip.v vga_framebuffer.v soc_flagship_ai.v tb_soc_flagship.v
 run_verilog_test "CPU 32-bit OS + MMU + Pile"      "t27" cpu32_os_mmu.v tb_cpu32_os_mmu.v
 run_verilog_test "FPU IEEE-754 32-bit (FP32)"      "t28" fpu_ieee754.v tb_fpu_ieee754.v
+run_verilog_test "Cœur Standard RISC-V RV32I"      "t29" riscv_rv32i.v tb_riscv_rv32i.v
 
 echo -e "\n[3/4] Synthèse FPGA Lattice ECP5 (Yosys)"
-for item in "mac_pe:npu_systolic_8x8.v" "mac_pe_int8:npu_quad_tile_int8.v" "simd_unit128:simd_unit128.v" "alu32_fast:alu32_fast.v" "div32_seq:div32_seq.v" "vga_framebuffer:vga_framebuffer.v" "conv3x3_pe:cnn_conv2d_engine.v" "maxpool2x2_unit:cnn_conv2d_engine.v" "dot8_pe:transformer_attn_engine.v" "exp_lut_unit:transformer_attn_engine.v" "mmu_unit:cpu32_os_mmu.v" "fpu_mul32:fpu_ieee754.v" "fpu_add32:fpu_ieee754.v"; do
+for item in "mac_pe:npu_systolic_8x8.v" "mac_pe_int8:npu_quad_tile_int8.v" "simd_unit128:simd_unit128.v" "alu32_fast:alu32_fast.v" "div32_seq:div32_seq.v" "vga_framebuffer:vga_framebuffer.v" "conv3x3_pe:cnn_conv2d_engine.v" "maxpool2x2_unit:cnn_conv2d_engine.v" "dot8_pe:transformer_attn_engine.v" "exp_lut_unit:transformer_attn_engine.v" "mmu_unit:cpu32_os_mmu.v" "fpu_mul32:fpu_ieee754.v" "fpu_add32:fpu_ieee754.v" "riscv_rv32i_alu:riscv_rv32i.v"; do
   top="${item%%:*}"
   src="${item##*:}"
   printf "  [Yosys]   synth_ecp5 %-23s ... " "${top}"
