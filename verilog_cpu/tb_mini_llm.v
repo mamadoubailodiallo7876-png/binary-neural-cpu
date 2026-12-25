@@ -10,15 +10,16 @@ module tb_mini_llm;
     wire busy, done;
     wire [3:0] next_token;
     wire [7:0] next_ascii;
-    wire [31:0] token_cycles;
+    wire [31:0] token_cycles, kv_cache_hits;
 
     always #1.43 clk = ~clk; // 350 MHz FPGA clock
 
     mini_llm_chip dut (
-        .clk(clk), .rst(rst), .start(start), .seq_len(seq_len),
+        .clk(clk), .rst(rst), .start(start),
+        .kv_cache_en(1'b0), .clear_cache(1'b0), .seq_len(seq_len),
         .busy(busy), .done(done),
         .next_token(next_token), .next_ascii(next_ascii),
-        .token_cycles(token_cycles)
+        .token_cycles(token_cycles), .kv_cache_hits(kv_cache_hits)
     );
 
     reg [7:0] h_etok [0:127];

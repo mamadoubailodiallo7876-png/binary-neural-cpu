@@ -10,12 +10,15 @@ module mini_llm_chip (
     input  wire       clk,
     input  wire       rst,
     input  wire       start,
+    input  wire       kv_cache_en,  // 1 = O(1) Hardware KV-Cache decode, 0 = full recompute
+    input  wire       clear_cache,  // Pulse to flush KV-Cache for a new prompt
     input  wire [3:0] seq_len,      // Current prompt length (1..8)
     output reg        busy,
     output reg        done,
     output reg  [3:0] next_token,   // Predicted next token ID (0..15)
     output reg  [7:0] next_ascii,   // Decoded ASCII character
-    output reg  [31:0] token_cycles // Cycles taken to generate this token
+    output reg  [31:0] token_cycles,// Cycles taken to generate this token
+    output reg  [31:0] kv_cache_hits // Total token projections skipped via Hardware KV-Cache
 );
     // On-chip INT8 Model Weight SRAMs (768 bytes total!)
     reg signed [7:0] E_tok [0:127]; // 16 x 8
@@ -115,6 +118,7 @@ module mini_llm_chip (
 
     reg [2:0] state;
     reg [3:0] step;
+    reg [3:0] cached_len; // Number of prefix tokens already stored in K_buf/V_buf
 
     integer d, k, j, v_id;
     reg signed [31:0] acc_q, acc_k, acc_v, acc_s, acc_a, acc_f, best_logit;
@@ -126,23 +130,31 @@ module mini_llm_chip (
 
     always @(posedge clk or posedge rst) begin
         if (rst) begin
-            state <= S_IDLE; step <= 4'd0;
+            state <= S_IDLE; step <= 4'd0; cached_len <= 4'd0;
             busy <= 1'b0; done <= 1'b0;
             next_token <= 4'd0; next_ascii <= 8'd0;
-            token_cycles <= 32'd0;
+            token_cycles <= 32'd0; kv_cache_hits <= 32'd0;
         end else begin
             done <= 1'b0;
+            if (clear_cache) cached_len <= 4'd0;
             case (state)
                 S_IDLE: begin
                     if (start) begin
                         state        <= S_EMB_QKV;
-                        step         <= 4'd0;
                         busy         <= 1'b1;
                         token_cycles <= 32'd0;
+                        if (kv_cache_en && cached_len > 4'd0 && cached_len < seq_len) begin
+                            // Hardware KV-Cache HIT: jump directly to uncached tokens!
+                            step          <= cached_len;
+                            kv_cache_hits <= kv_cache_hits + {28'd0, cached_len};
+                        end else begin
+                            step <= 4'd0;
+                        end
                     end
                 end
 
-                // Stage 1: Token + Pos Embedding & Parallel Q/K/V Projections (seq_len cycles)
+                // Stage 1: Token + Pos Embedding & Parallel Q/K/V Projections
+                // Without KV-Cache: seq_len cycles | With KV-Cache decode: 1 cycle O(1)!
                 S_EMB_QKV: begin
                     token_cycles <= token_cycles + 32'd1;
                     for (d = 0; d < 8; d = d + 1) begin
@@ -161,6 +173,7 @@ module mini_llm_chip (
                         V_buf[step[2:0] * 8 + d] <= clamp8(acc_v >>> 6);
                     end
                     if (step + 4'd1 >= seq_len) begin
+                        if (kv_cache_en) cached_len <= seq_len;
                         state <= S_ATTN_QK;
                     end else begin
                         step <= step + 4'd1;
