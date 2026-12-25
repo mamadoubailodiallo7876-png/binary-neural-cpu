@@ -14,6 +14,8 @@ verilog_cpu/superscalar_img_sim
 verilog_cpu/simd_sim
 verilog_cpu/npu_sim
 verilog_cpu/npu16_sim
+verilog_cpu/soc_sim
+verilog_cpu/soc_fw_sim
 verilog_cpu/*.vcd
 neural_cpu/neural_vm_fast
 android_app/build/
