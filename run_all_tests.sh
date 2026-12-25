@@ -93,7 +93,7 @@ for item in "mac_pe:npu_systolic_8x8.v" "mac_pe_int8:npu_quad_tile_int8.v" "simd
   PASS=$((PASS + 1))
 done
 
-echo -e "\n[4/4] Neural VM C++ Natif 4 cœurs (poids PyTorch exacts)"
+echo -e "\n[4/4] Neural VM C++ Natif & Circuits Neuronaux (poids PyTorch exacts)"
 printf "  [C++ -O3] neural_vm_fast (4 threads)         ... "
 g++ -O3 -pthread "${ROOT}/neural_cpu/neural_vm_fast.cpp" -o /tmp/neural_vm_fast_ci
 cpp_out="$(/tmp/neural_vm_fast_ci)"
@@ -103,6 +103,16 @@ if echo "${cpp_out}" | grep -q "ERR"; then
   echo "${cpp_out}"
   exit 1
 fi
+echo "PASS"
+PASS=$((PASS + 1))
+
+printf "  [Neural]  Decimal <-> Binaire (8..512-bit)   ... "
+python3 "${ROOT}/neural_alu/verify_neural_circuits.py" --mode bcd > /dev/null
+echo "PASS"
+PASS=$((PASS + 1))
+
+printf "  [Neural]  RV32IMF Dec + MESI + MMU + CRC-8   ... "
+python3 "${ROOT}/neural_alu/verify_neural_circuits.py" --mode circuits > /dev/null
 echo "PASS"
 PASS=$((PASS + 1))
 
