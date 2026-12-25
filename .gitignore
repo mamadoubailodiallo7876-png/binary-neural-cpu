@@ -16,6 +16,9 @@ verilog_cpu/npu_sim
 verilog_cpu/npu16_sim
 verilog_cpu/*.vcd
 neural_cpu/neural_vm_fast
+android_app/build/
+android_app/*.keystore
+android_app/*.apk
 
 # Large MLP checkpoints (reproducible via train scripts)
 best_model.pt
