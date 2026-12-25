@@ -525,9 +525,49 @@ def verify_universal_6isa(weights: dict) -> None:
     print("Universal6ISANeuralCPU (3,710 params): PIC16F + AVR + MOS6502 + MIPS32 + ARM-Thumb -> 5/5 (+RV32IM=6/6) PASS")
 
 
+def verify_neural_adc_dac(weights: dict) -> None:
+    """Zero-dependency pure-Python verifier for the 12-bit Neural SAR-ADC & R-2R DAC (16 params)."""
+    cmp_w, cmp_b = weights["adc_cmp"]["w"], weights["adc_cmp"]["b"]
+    dac_w, dac_b = weights["dac_r2r"]["w"], weights["dac_r2r"]["b"]
+    v_ref, levels = 3.3, 4096
+
+    def dac_norm(bits: list[int]) -> float:
+        return dac_b + sum(w * b for w, b in zip(dac_w, bits))
+
+    def adc_code(v_in: float) -> int:
+        vn = max(0.0, min(1.0 - 1e-7, v_in / v_ref))
+        bits = [0] * 12
+        for pos in range(12):
+            bits[pos] = 1
+            vd = dac_norm(bits)
+            if (cmp_w[0] * vn + cmp_w[1] * vd + cmp_b) < 0.0:
+                bits[pos] = 0
+        return int_from_bits(bits)
+
+    # Verify all 4,096 quantization levels (0 LSB error)
+    for k in range(levels):
+        v = (k + 0.5) * (v_ref / levels)
+        assert adc_code(v) == k, f"SAR-ADC mismatch at level {k}"
+
+    # Verify 1 kHz sine wave SQNR > 73 dB
+    n_sin = 128
+    vin = [0.5 * v_ref + 0.48 * v_ref * math.sin(2.0 * math.pi * i / 32.0) for i in range(n_sin)]
+    vout = []
+    for v in vin:
+        c = adc_code(v)
+        b = [int(x) for x in bits_from_int(c, 12)]
+        vout.append(dac_norm(b) * v_ref + 0.5 * (v_ref / levels))
+    mean_s = sum(vin) / n_sin
+    sig_p = sum((v - mean_s) ** 2 for v in vin) / n_sin
+    noi_p = sum((a - b) ** 2 for a, b in zip(vin, vout)) / n_sin
+    sqnr = 10.0 * math.log10(sig_p / max(noi_p, 1e-15))
+    assert sqnr >= 73.0, f"SQNR too low: {sqnr:.2f} dB"
+    print(f"NeuralSARADC12 & R2R-DAC (16 params): 4096/4096 exact (0 LSB) | SQNR={sqnr:.2f} dB PASS")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["bcd", "circuits", "riscv", "universal", "all"], default="all")
+    parser.add_argument("--mode", choices=["bcd", "circuits", "riscv", "universal", "adc", "all"], default="all")
     args = parser.parse_args()
     wpath = Path(__file__).resolve().parent / "neural_circuits_weights.json"
     weights = json.loads(wpath.read_text(encoding="utf-8"))
@@ -539,6 +579,8 @@ def main() -> None:
         verify_neural_riscv(weights)
     if args.mode in ("universal", "all"):
         verify_universal_6isa(weights)
+    if args.mode in ("adc", "all"):
+        verify_neural_adc_dac(weights)
 
 
 if __name__ == "__main__":

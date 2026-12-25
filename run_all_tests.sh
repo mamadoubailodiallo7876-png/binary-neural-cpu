@@ -150,6 +150,24 @@ fi
 echo "PASS"
 PASS=$((PASS + 1))
 
+printf "  [Neural]  SAR-ADC & DAC 12-bit (4096 lvls)   ... "
+python3 "${ROOT}/neural_alu/verify_neural_circuits.py" --mode adc > /dev/null
+echo "PASS"
+PASS=$((PASS + 1))
+
+printf "  [Audio]   Carte Son Neuronale (WAV 22kHz)    ... "
+python3 -c '
+import struct, wave
+with wave.open("'"${ROOT}"'/neural_audio/neural_synth_melody.wav", "rb") as wf:
+    assert wf.getnchannels() == 1 and wf.getsampwidth() == 2 and wf.getframerate() == 22050
+    raw = wf.readframes(wf.getnframes())
+samples = struct.unpack(f"<{len(raw)//2}h", raw)
+peak = max(abs(s) for s in samples) / 32767.0
+assert len(samples) >= 100000 and 0.3 < peak <= 1.0
+'
+echo "PASS"
+PASS=$((PASS + 1))
+
 echo "============================================================"
 echo "  SUCCÈS TOTAL : ${PASS}/${PASS} VÉRIFICATIONS PASS !"
 echo "============================================================"
