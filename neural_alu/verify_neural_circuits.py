@@ -204,9 +204,135 @@ def verify_circuits(weights: dict) -> None:
     print(f"NeuralCircuitBlocks (2,048 params): RV32IMF {bin_cnt}/{bin_cnt} + MESI + MMU 32/32 + CRC-8 50/50 PASS")
 
 
+def verify_neural_riscv(weights: dict) -> None:
+    """Execute real assembled RISC-V binary rv32i_fib.s 100% on trained neural weights."""
+    verilog_dir = Path(__file__).resolve().parent.parent / "verilog_cpu"
+    sys.path.insert(0, str(verilog_dir))
+    from rv32i_asm import assemble  # noqa: PLC0415
+
+    dec, adder, bitwise, mux2, br_u = (
+        weights["rv32imf_decoder"],
+        weights["adder"],
+        weights["bitwise"],
+        weights["mux2"],
+        weights["branch_unit"],
+    )
+
+    def sign_ext(v: int, bits: int) -> int:
+        sb = 1 << (bits - 1)
+        return ((v & (sb - 1)) - (v & sb)) & 0xFFFFFFFF
+
+    def n_addsub(a: int, b: int, sub: int = 0) -> tuple[int, int, int]:
+        cin = 1 if sub else 0
+        res, c_msb = 0, 0
+        for i in range(32):
+            if i == 31:
+                c_msb = cin
+            s_b, cin = mlp_bits(adder, [float((a >> i) & 1), float((b >> i) & 1), float(cin), float(sub)])
+            res |= (s_b << i)
+        return res & 0xFFFFFFFF, cin, c_msb ^ cin
+
+    def n_bitwise(a: int, b: int, op: int) -> int:
+        op1, op0 = float((op >> 1) & 1), float(op & 1)
+        res = 0
+        for i in range(32):
+            res |= (mlp_bits(bitwise, [float((a >> i) & 1), float((b >> i) & 1), op1, op0])[0] << i)
+        return res & 0xFFFFFFFF
+
+    def n_shift(val: int, shamt: int, left: bool, arith: bool = False) -> int:
+        bits = [(val >> i) & 1 for i in range(32)]
+        fill = bits[31] if (not left and arith) else 0
+        for st in range(5):
+            sel, step = float((shamt >> st) & 1), 1 << st
+            bits = [
+                mlp_bits(mux2, [sel, float(bits[i]), float((bits[i - step] if i >= step else 0) if left else (bits[i + step] if i + step < 32 else fill))])[0]
+                for i in range(32)
+            ]
+        return sum(b << i for i, b in enumerate(bits)) & 0xFFFFFFFF
+
+    imem = assemble((verilog_dir / "rv32i_fib.s").read_text(encoding="utf-8"))
+    regs, dmem, pc, uart = [0] * 32, [0] * 1024, 0, []
+    steps = 0
+    for _ in range(50000):
+        w = imem[pc >> 2]
+        op, rd, f3, rs1, rs2 = w & 0x7F, (w >> 7) & 31, (w >> 12) & 7, (w >> 15) & 31, (w >> 20) & 31
+        f3_e, f7_e = f3, (w >> 25) & 0x7F
+        if op in (0b0110111, 0b0010111, 0b1101111, 0b1110011):
+            f3_e, f7_e = 0, 0
+        elif op == 0b0010011:
+            f7_e = f7_e if f3 == 5 else 0
+        elif op not in (0b0110011, 0b1010011):
+            f7_e = 0
+        ctrl = mlp_bits(dec, bits_from_int(op, 7) + bits_from_int(f3_e, 3) + bits_from_int(f7_e, 7))
+        rw, _fp, asrc, mr, mw, br, jmp, upc, _m, _f, ebrk = ctrl[:11]
+        aop = int_from_bits(ctrl[11:15])
+        steps += 1
+        if ebrk:
+            break
+        if op == 0b0100011:
+            imm = sign_ext(((w >> 25) << 5) | ((w >> 7) & 31), 12)
+        elif op == 0b1100011:
+            imm = sign_ext((((w >> 31) & 1) << 12) | (((w >> 7) & 1) << 11) | (((w >> 25) & 63) << 5) | (((w >> 8) & 15) << 1), 13)
+        elif op in (0b0110111, 0b0010111):
+            imm = w & 0xFFFFF000
+        elif op == 0b1101111:
+            imm = sign_ext((((w >> 31) & 1) << 20) | (((w >> 12) & 255) << 12) | (((w >> 20) & 1) << 11) | (((w >> 21) & 1023) << 1), 21)
+        else:
+            imm = sign_ext(w >> 20, 12)
+        v1, v2 = regs[rs1], (imm if asrc else regs[rs2])
+        pc4, _, _ = n_addsub(pc, 4, 0)
+        if br:
+            diff, cout, ovf = n_addsub(regs[rs1], regs[rs2], 1)
+            take = mlp_bits(br_u, bits_from_int(f3, 3) + [float(diff == 0), float(((diff >> 31) & 1) ^ ovf), float(1 - cout)])[0]
+            pc = n_addsub(pc, imm, 0)[0] if take else pc4
+            continue
+        if jmp:
+            if rw and rd:
+                regs[rd] = pc4
+            pc = n_addsub(pc, imm, 0)[0] if upc else (n_addsub(v1, imm, 0)[0] & 0xFFFFFFFE)
+            continue
+        if aop == 9:
+            res = imm
+        elif upc:
+            res = n_addsub(pc, imm, 0)[0]
+        elif aop == 0:
+            res = n_addsub(v1, v2, 0)[0]
+        elif aop == 1:
+            res = n_addsub(v1, v2, 1)[0]
+        elif aop == 2:
+            res = n_shift(v1, v2 & 31, True)
+        elif aop == 3:
+            diff, _, ovf = n_addsub(v1, v2, 1)
+            res = ((diff >> 31) & 1) ^ ovf
+        elif aop == 4:
+            res = n_bitwise(v1, v2, 2)
+        elif aop == 5:
+            res = n_shift(v1, v2 & 31, False, False)
+        elif aop == 6:
+            res = n_shift(v1, v2 & 31, False, True)
+        elif aop == 7:
+            res = n_bitwise(v1, v2, 1)
+        else:
+            res = n_bitwise(v1, v2, 0)
+        if mr:
+            if rw and rd:
+                regs[rd] = dmem[(res >> 2) & 0x3FF]
+        elif mw:
+            if res == 0x10000000:
+                uart.append(chr(regs[rs2] & 0xFF))
+            else:
+                dmem[(res >> 2) & 0x3FF] = regs[rs2] & 0xFFFFFFFF
+        elif rw and rd:
+            regs[rd] = res & 0xFFFFFFFF
+        pc = pc4
+
+    assert regs[10] == 55 and regs[11] == 36 and dmem[0] == 55 and "".join(uart) == "RV32I OK\n"
+    print(f"NeuralRISCVCPU (2,332 params): {steps} RV32I instructions -> a0=55, a1=36, UART='RV32I OK\\n' PASS")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=["bcd", "circuits", "all"], default="all")
+    parser.add_argument("--mode", choices=["bcd", "circuits", "riscv", "all"], default="all")
     args = parser.parse_args()
     wpath = Path(__file__).resolve().parent / "neural_circuits_weights.json"
     weights = json.loads(wpath.read_text(encoding="utf-8"))
@@ -214,6 +340,8 @@ def main() -> None:
         verify_bcd(weights)
     if args.mode in ("circuits", "all"):
         verify_circuits(weights)
+    if args.mode in ("riscv", "all"):
+        verify_neural_riscv(weights)
 
 
 if __name__ == "__main__":

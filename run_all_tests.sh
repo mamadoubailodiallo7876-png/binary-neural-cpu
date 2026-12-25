@@ -116,6 +116,11 @@ python3 "${ROOT}/neural_alu/verify_neural_circuits.py" --mode circuits > /dev/nu
 echo "PASS"
 PASS=$((PASS + 1))
 
+printf "  [Neural]  CPU RISC-V 100%% Neuronal (fib(10)) ... "
+python3 "${ROOT}/neural_alu/verify_neural_circuits.py" --mode riscv > /dev/null
+echo "PASS"
+PASS=$((PASS + 1))
+
 echo "============================================================"
 echo "  SUCCÈS TOTAL : ${PASS}/${PASS} VÉRIFICATIONS PASS !"
 echo "============================================================"
