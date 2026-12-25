@@ -252,6 +252,14 @@ class MiniCCompiler:
             self.parse_expr("R0")
             self.consume(")")
             self.emit("NPU_SELECT R0")
+        elif fn == "npu_wbank":
+            b = int(self.consume().value, 0)
+            self.consume(")")
+            self.emit(f"NPU_WBANK {b}")
+        elif fn == "npu_requant":
+            sh = int(self.consume().value, 0)
+            self.consume(")")
+            self.emit(f"NPU_REQUANT {sh}")
         elif fn == "uart_print":
             s = self.consume("STRING").value
             self.consume(")")

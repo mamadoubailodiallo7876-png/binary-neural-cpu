@@ -167,6 +167,20 @@ def expand_macros(lines: list[str]) -> list[str]:
                 "MOVI R5, 0xFF",
                 "STORE R4, R5",
             ]
+        elif op == "NPU_WBANK":
+            bank = parts[1]
+            out += [
+                f"MOVI R4, {bank}",
+                "MOVI R5, 0xEE",
+                "STORE R4, R5",
+            ]
+        elif op == "NPU_REQUANT":
+            shift = parts[1]
+            out += [
+                f"MOVI R4, {shift}",
+                "MOVI R5, 0xEF",
+                "STORE R4, R5",
+            ]
         else:
             out.append(clean)
     return out

@@ -44,7 +44,9 @@ module soc_ai_chip_quad (
     localparam OP_WFI   = 5'd22;
     localparam OP_IRET  = 5'd23;
 
-    // MMIO Addresses (0xF0..0xFF)
+    // MMIO Addresses (0xEE..0xFF)
+    localparam MMIO_WEIGHT_BANK  = 8'hEE; // 0 = W1 (64x16), 1 = W2 (16x16)
+    localparam MMIO_NPU_REQUANT  = 8'hEF; // Hardware INT32>>>shift -> INT8 clamp -> sram_A0..A3 writeback!
     localparam MMIO_K_DIM        = 8'hF0;
     localparam MMIO_RELU_EN      = 8'hF1;
     localparam MMIO_START        = 8'hF2;
@@ -80,17 +82,19 @@ module soc_ai_chip_quad (
     reg        timer_en;
     reg        zf;
     reg [5:0]  tile_row_sel; // {tile[1:0], row[3:0]}
+    reg        cfg_wbank;    // 0 = sram_W (Layer 1), 1 = sram_W2 (Layer 2)
 
     assign cpu_r0 = regs[0];
     assign cpu_r1 = regs[1];
     assign cpu_r2 = regs[2];
 
-    // 4-Channel On-Chip INT8 SRAM buffers for Quad-Tile DMA (64 images x 64 features + 64x16 shared W)
+    // 4-Channel On-Chip INT8 SRAM buffers for Quad-Tile DMA (64 images x 64 features + Dual Weight Banks)
     reg signed [7:0] sram_A0 [0:15][0:63];
     reg signed [7:0] sram_A1 [0:15][0:63];
     reg signed [7:0] sram_A2 [0:15][0:63];
     reg signed [7:0] sram_A3 [0:15][0:63];
     reg signed [7:0] sram_W  [0:63][0:15];
+    reg signed [7:0] sram_W2 [0:15][0:15];
 
     // MMIO Control Registers & 4-Channel DMA FSM
     reg [7:0]   cfg_k_dim;
@@ -171,11 +175,27 @@ module soc_ai_chip_quad (
             end
             for (c_d = 0; c_d < 16; c_d = c_d + 1) begin
                 if (dma_step >= c_d && (dma_step - c_d) < cfg_k_dim) begin
-                    b_shared_flat[c_d*8 +: 8] = sram_W[dma_step - c_d][c_d];
+                    if (cfg_wbank == 1'b0)
+                        b_shared_flat[c_d*8 +: 8] = sram_W[dma_step - c_d][c_d];
+                    else
+                        b_shared_flat[c_d*8 +: 8] = sram_W2[dma_step - c_d][c_d];
                 end
             end
         end
     end
+
+    // Hardware INT32 -> INT8 Re-Quantizer (arithmetic shift right + clamp [-127, 127])
+    function signed [7:0] requant_i8;
+        input signed [31:0] v;
+        input [4:0] sh;
+        reg signed [31:0] shifted;
+        begin
+            shifted = v >>> sh;
+            if (shifted > 32'sd127)       requant_i8 = 8'sd127;
+            else if (shifted < -32'sd127) requant_i8 = -8'sd127;
+            else                          requant_i8 = shifted[7:0];
+        end
+    endfunction
 
     // CPU Decode
     wire [31:0] instr      = imem[pc];
@@ -187,14 +207,14 @@ module soc_ai_chip_quad (
     wire [7:0]  load_addr  = regs[ra][7:0];
     wire [7:0]  store_addr = regs[rb][7:0];
 
-    integer i;
+    integer i, rq_r, rq_c;
     always @(posedge clk or posedge rst) begin
         if (rst) begin
             pc <= 8'd0; epc <= 8'd0; irq_vec <= 8'd0;
             irq_en <= 1'b0; npu_irq_pend <= 1'b0; tmr_irq_pend <= 1'b0;
             irq_cause <= 2'd0; in_irq <= 1'b0; cpu_sleeping <= 1'b0;
             timer_period <= 16'd0; timer_cnt <= 16'd0; timer_en <= 1'b0;
-            tile_row_sel <= 6'd0;
+            tile_row_sel <= 6'd0; cfg_wbank <= 1'b0;
             zf <= 1'b0; cpu_halted <= 1'b0; total_cycles <= 32'd0;
             cfg_k_dim <= 8'd64; cfg_relu_en <= 1'b1;
             dma_active <= 1'b0; dma_done <= 1'b0; npu_clear <= 1'b0; dma_step <= 8'd0;
@@ -278,7 +298,18 @@ module soc_ai_chip_quad (
                             pc <= pc + 8'd1;
                         end
                         OP_STORE: begin
-                            if (store_addr == MMIO_K_DIM)
+                            if (store_addr == MMIO_WEIGHT_BANK)
+                                cfg_wbank <= regs[ra][0];
+                            else if (store_addr == MMIO_NPU_REQUANT) begin
+                                for (rq_r = 0; rq_r < 16; rq_r = rq_r + 1) begin
+                                    for (rq_c = 0; rq_c < 16; rq_c = rq_c + 1) begin
+                                        sram_A0[rq_r][rq_c] <= requant_i8(u_quad_npu.tile0.out[rq_r][rq_c], regs[ra][4:0]);
+                                        sram_A1[rq_r][rq_c] <= requant_i8(u_quad_npu.tile1.out[rq_r][rq_c], regs[ra][4:0]);
+                                        sram_A2[rq_r][rq_c] <= requant_i8(u_quad_npu.tile2.out[rq_r][rq_c], regs[ra][4:0]);
+                                        sram_A3[rq_r][rq_c] <= requant_i8(u_quad_npu.tile3.out[rq_r][rq_c], regs[ra][4:0]);
+                                    end
+                                end
+                            end else if (store_addr == MMIO_K_DIM)
                                 cfg_k_dim <= regs[ra][7:0];
                             else if (store_addr == MMIO_RELU_EN)
                                 cfg_relu_en <= regs[ra][0];
