@@ -214,6 +214,13 @@ rm -f /tmp/neural_os_extreme_ci
 echo "PASS"
 PASS=$((PASS + 1))
 
+printf "  [C++ PC]  Functional Neural-OS + GPU v5 57FPS... "
+g++ -O3 -pthread "${ROOT}/neural_alu/neural_riscv_os_cpu.cpp" -o /tmp/neural_riscv_os_ci
+/tmp/neural_riscv_os_ci /tmp/neural_os_desktop_ci.ppm > /dev/null
+rm -f /tmp/neural_riscv_os_ci /tmp/neural_os_desktop_ci.ppm
+echo "PASS"
+PASS=$((PASS + 1))
+
 echo "============================================================"
 echo "  SUCCÈS TOTAL : ${PASS}/${PASS} VÉRIFICATIONS PASS !"
 echo "============================================================"

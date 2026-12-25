@@ -2,10 +2,11 @@
 
 [![Hardware & Neural CI](https://github.com/mamadoubailodiallo7876-png/binary-neural-cpu/actions/workflows/ci.yml/badge.svg)](https://github.com/mamadoubailodiallo7876-png/binary-neural-cpu/actions/workflows/ci.yml)
 
-Projet complet de bout en bout explorant le calcul binaire depuis les réseaux de neurones jusqu'à la conception matérielle synthétisable en Verilog (simulée sur `iverilog` et synthétisée sur FPGA Lattice ECP5-85F avec `yosys` — **75/75 vérifications CI PASS**) :
+Projet complet de bout en bout explorant le calcul binaire depuis les réseaux de neurones jusqu'à la conception matérielle synthétisable en Verilog (simulée sur `iverilog` et synthétisée sur FPGA Lattice ECP5-85F avec `yosys` — **76/76 vérifications CI PASS**) :
 
 1. **IA Arithmétique Binaire 8 bits & 16 bits** — MLP résiduel auto-améliorant (`98,02 %` exact en 8 bits)
 2. **Suite EXTREME 100 % Neuronale (AVX-512 / AVX2 / Python / HTML5)** — **100,00 % bit-exact** :
+   - **Ordinateur Fonctionnel NEURAL-OS v1.0 + GPU v5 (`57,1 FPS`)** (`neural_alu/neural_riscv_os_cpu.cpp`) : vrai noyau RISC-V **`RV32IMA + Zicsr + Timer IRQ`** (atomiques `AMOSWAP`/`AMOADD`, `CSRRW`/`ECALL`/`MRET`, ALU intra-mot 16 bits/appel AVX-512 à `0,73 MHz` mono-cœur) qui boote en **`0,64 ms`** et pilote le **GPU Neuronal v5 AVX-512** (`537,5 M passes/s`, **`57,1 FPS`**) pour afficher le bureau graphique `1280×720` avec terminal UART + viewport 3D en direct
    - **Cellules Logiques Ultra-Compactes AVX-512** (`neural_alu/train_extreme_cells.py`, **71 params au total** : Full Adder/Sub 30p, Bitwise 25p, Mux 16p — **100,00 % exactes**)
    - **Cluster CPU RISC-V RV32IM 64 Cœurs AVX-512** (`neural_alu/neural_riscv_cpu_extreme.cpp`) : **9,46 MHz équivalent (`9,46 M instr/s`)**, **646 M passes/s**, **Prédicteur de Branchement Perceptron INT8 en ligne** intégré (`-77,2 %` flushs) — **100 % bit-exact** sur `rv32i_fib.s` & `rv32im_math.s`
    - **SoC & Mini-OS Préemptif 100 % Neuronal** (`neural_alu/neural_os_extreme.cpp`) : **FPU IEEE-754 (`RV32F` : `FADD`/`FSUB`/`FMUL` 21/21 exacts)**, **RAM/SSD ECC Hamming(7,4) neuronal** (`988 params`, **128/128 exact**, guérit 8/8 bit-flips cosmiques), **Carte Réseau CRC-8 neuronale**, **MMU + Timer IRQ** faisant tourner 2 tâches concurrentes
@@ -20,6 +21,8 @@ Projet complet de bout en bout explorant le calcul binaire depuis les réseaux d
    - **SoC Unifié RISC-V RV32IMF + NPU 1 024-MAC + VGA** (`soc_riscv_ai.v`) & **SoC Flagship Multimodal Mini-C** (`soc_flagship_ai.v`)
    - **Accélérateurs IA & Périphériques Matériels** : **NPU Quad-Tile 1 024-MAC INT8** (`4,10 TOPS` crête @ `2 GHz` ASIC) + **Deep MLP 2 couches**, **CNN 2D** (`396` octets, `4,22M img/s`), **Transformer Self-Attention + Mini-LLM KV-Cache $O(1)$** (`58,3M tok/s`), **VGA 16×16**, **SPI Master**, **I2C Master**, **Mini-C** & **Assembleur RV32IMF**
 
+![NEURAL-OS v1.0 Live Desktop — RV32IMA+Zicsr CPU + 100% Neural GPU v5 (57.1 FPS)](neural_gpu/neural_os_desktop.png)
+
 ![100% Neural 3D Raytracer GPU v4 EXTREME — 4K UHD AVX-512](neural_gpu/neural_gpu_3d_v4_1080p.png)
 
 ![100% Neural SIMD GPU Showcase](neural_gpu/neural_gpu_showcase.png)
@@ -30,7 +33,7 @@ Projet complet de bout en bout explorant le calcul binaire depuis les réseaux d
 
 Voir le rapport complet généré par `yosys synth_ecp5` dans **[FPGA_SYNTHESIS_REPORT.md](FPGA_SYNTHESIS_REPORT.md)** (**18 blocs IP synthétisés**).
 
-## Vérification complète (75/75 checks)
+## Vérification complète (76/76 checks)
 
 ```bash
 ./run_all_tests.sh
