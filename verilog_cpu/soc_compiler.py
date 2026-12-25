@@ -133,6 +133,40 @@ def expand_macros(lines: list[str]) -> list[str]:
                 "MOVI R5, 0xF6",
                 f"STORE {src_reg}, R5",
             ]
+        elif op == "NPU_SELECT":
+            # NPU_SELECT Rx_or_imm -> select image 0..63 ({tile[1:0], row[3:0]}) at MMIO 0xFC
+            arg = parts[1]
+            if arg.upper().startswith("R") and len(arg) == 2 and arg[1].isdigit():
+                out += [
+                    "MOVI R5, 0xFC",
+                    f"STORE {arg.upper()}, R5",
+                ]
+            else:
+                out += [
+                    f"MOVI R4, {arg}",
+                    "MOVI R5, 0xFC",
+                    "STORE R4, R5",
+                ]
+        elif op == "FB_PIXEL":
+            # FB_PIXEL Rx -> write {color[3:0], y[3:0], x[3:0]} to MMIO 0xFD
+            src_reg = parts[1]
+            out += [
+                "MOVI R5, 0xFD",
+                f"STORE {src_reg}, R5",
+            ]
+        elif op == "FB_DIGIT":
+            # FB_DIGIT Rx -> render hardware 5x7 digit glyph (0..9) at MMIO 0xFE
+            src_reg = parts[1]
+            out += [
+                "MOVI R5, 0xFE",
+                f"STORE {src_reg}, R5",
+            ]
+        elif op == "FB_CLEAR":
+            out += [
+                "MOVI R4, 1",
+                "MOVI R5, 0xFF",
+                "STORE R4, R5",
+            ]
         else:
             out.append(clean)
     return out

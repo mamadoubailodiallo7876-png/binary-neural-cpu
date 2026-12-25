@@ -30,12 +30,15 @@ echo "============================================================"
 echo "  BINARY NEURAL CPU — SUITE DE VÉRIFICATION COMPLÈTE"
 echo "============================================================"
 
-echo -e "\n[1/4] Compilateur Firmware SoC (Python -> .hex)"
-(cd "${VDIR}" && python3 soc_compiler.py ai_firmware.asm -o firmware.hex > /dev/null && python3 soc_compiler.py bootloader.asm -o bootloader.hex > /dev/null && python3 soc_compiler.py irq_firmware.asm -o irq_firmware.hex > /dev/null && python3 soc_compiler.py timer_irq_firmware.asm -o timer_irq_firmware.hex > /dev/null)
-echo "  [Python]  soc_compiler.py (4 firmwares)      ... PASS"
+echo -e "\n[1/4] Compilateurs Firmware SoC & Mini-C (Python -> .hex)"
+(cd "${VDIR}" && python3 soc_compiler.py ai_firmware.asm -o firmware.hex > /dev/null && python3 soc_compiler.py bootloader.asm -o bootloader.hex > /dev/null && python3 soc_compiler.py irq_firmware.asm -o irq_firmware.hex > /dev/null && python3 soc_compiler.py timer_irq_firmware.asm -o timer_irq_firmware.hex > /dev/null && python3 soc_compiler.py quad_soc_firmware.asm -o quad_soc_firmware.hex > /dev/null && python3 soc_compiler.py vga_soc_firmware.asm -o vga_soc_firmware.hex > /dev/null)
+echo "  [Python]  soc_compiler.py (6 firmwares)      ... PASS"
+PASS=$((PASS + 1))
+(cd "${VDIR}" && python3 minic_compiler.py ai_app.c --emit-asm ai_app.asm -o ai_app.hex > /dev/null)
+echo "  [Python]  minic_compiler.py (ai_app.c)       ... PASS"
 PASS=$((PASS + 1))
 
-echo -e "\n[2/4] Simulation matérielle Verilog (17 bancs de test)"
+echo -e "\n[2/4] Simulation matérielle Verilog (20 bancs de test)"
 run_verilog_test "CPU 32-bit monocycle"            "t1"  alu32.v cpu32.v tb_cpu32.v
 run_verilog_test "CPU 4 cœurs monocycle"           "t2"  alu32.v cpu32.v multicore_cpu32.v tb_multicore_cpu32.v
 run_verilog_test "CPU Pipeliné 5 étages"           "t3"  alu32.v cpu32_pipelined.v tb_cpu32_pipelined.v
@@ -53,9 +56,12 @@ run_verilog_test "Bootloader UART + NPU SoC"       "t14" soc_npu_16x16.v soc_ai_
 run_verilog_test "Interruptions WFI / IRQ / IRET"  "t15" soc_npu_16x16.v soc_ai_chip.v tb_soc_irq.v
 run_verilog_test "Multi-IRQ Timer + NPU SoC"       "t16" soc_npu_16x16.v soc_ai_chip.v tb_soc_timer.v
 run_verilog_test "Diviseur séquentiel 32-bit"      "t17" div32_seq.v tb_div32_seq.v
+run_verilog_test "SoC Quad-Tile 1024-MAC + DMA"    "t18" npu_quad_tile_int8.v soc_ai_chip_quad.v tb_soc_ai_chip_quad.v
+run_verilog_test "VGA / Framebuffer + SoC Quad"    "t19" npu_quad_tile_int8.v soc_ai_chip_quad.v vga_framebuffer.v tb_vga_framebuffer.v
+run_verilog_test "Mini-C -> SoC Quad-Tile + VGA"   "t20" npu_quad_tile_int8.v soc_ai_chip_quad.v vga_framebuffer.v tb_minic_soc.v
 
 echo -e "\n[3/4] Synthèse FPGA Lattice ECP5 (Yosys)"
-for item in "mac_pe:npu_systolic_8x8.v" "mac_pe_int8:npu_quad_tile_int8.v" "simd_unit128:simd_unit128.v" "alu32_fast:alu32_fast.v" "div32_seq:div32_seq.v"; do
+for item in "mac_pe:npu_systolic_8x8.v" "mac_pe_int8:npu_quad_tile_int8.v" "simd_unit128:simd_unit128.v" "alu32_fast:alu32_fast.v" "div32_seq:div32_seq.v" "vga_framebuffer:vga_framebuffer.v"; do
   top="${item%%:*}"
   src="${item##*:}"
   printf "  [Yosys]   synth_ecp5 %-23s ... " "${top}"
