@@ -11,6 +11,7 @@ verilog_cpu/multicore_sim
 verilog_cpu/multicore_pipe_sim
 verilog_cpu/superscalar_sim
 verilog_cpu/superscalar_img_sim
+verilog_cpu/simd_sim
 verilog_cpu/*.vcd
 neural_cpu/neural_vm_fast
 
