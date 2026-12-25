@@ -8,6 +8,7 @@ __pycache__/
 verilog_cpu/cpu32_sim
 verilog_cpu/cpu32_pipe_sim
 verilog_cpu/multicore_sim
+verilog_cpu/multicore_pipe_sim
 verilog_cpu/*.vcd
 neural_cpu/neural_vm_fast
 
