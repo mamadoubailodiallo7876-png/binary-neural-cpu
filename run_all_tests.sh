@@ -256,6 +256,20 @@ rm -f /tmp/neural_16k_gpu_ci
 echo "PASS"
 PASS=$((PASS + 1))
 
+printf "  [C++64K]  65,536-Core INT8 AVX-512BW CPU     ... "
+g++ -O3 -pthread "${ROOT}/neural_alu/neural_riscv_65536core.cpp" -o /tmp/neural_64k_cpu_ci
+/tmp/neural_64k_cpu_ci --ci > /dev/null
+rm -f /tmp/neural_64k_cpu_ci
+echo "PASS"
+PASS=$((PASS + 1))
+
+printf "  [C++32K]  32K UHD (530.8M px) Neural GPU v8  ... "
+g++ -O3 -pthread "${ROOT}/neural_gpu/neural_gpu_32k_extreme.cpp" -o /tmp/neural_32k_gpu_ci
+/tmp/neural_32k_gpu_ci --ci > /dev/null
+rm -f /tmp/neural_32k_gpu_ci
+echo "PASS"
+PASS=$((PASS + 1))
+
 echo "============================================================"
 echo "  SUCCÈS TOTAL : ${PASS}/${PASS} VÉRIFICATIONS PASS !"
 echo "============================================================"
