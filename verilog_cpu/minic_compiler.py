@@ -260,6 +260,19 @@ class MiniCCompiler:
             sh = int(self.consume().value, 0)
             self.consume(")")
             self.emit(f"NPU_REQUANT {sh}")
+        elif fn == "llm_clear":
+            self.consume(")")
+            self.emit("LLM_CLEAR")
+        elif fn == "llm_push":
+            self.parse_expr("R0")
+            self.consume(")")
+            self.emit("LLM_PUSH R0")
+        elif fn == "llm_step":
+            self.consume(")")
+            self.emit("LLM_STEP")
+        elif fn == "llm_wait":
+            self.consume(")")
+            self.emit("LLM_WAIT")
         elif fn == "uart_print":
             s = self.consume("STRING").value
             self.consume(")")
@@ -323,6 +336,12 @@ class MiniCCompiler:
                     self.emit(f"LOAD {dst}, R5")
                 elif name == "npu_score":
                     self.emit("MOVI R5, 0xF5")
+                    self.emit(f"LOAD {dst}, R5")
+                elif name == "llm_tok":
+                    self.emit("MOVI R5, 0xEC")
+                    self.emit(f"LOAD {dst}, R5")
+                elif name == "llm_ascii":
+                    self.emit("MOVI R5, 0xED")
                     self.emit(f"LOAD {dst}, R5")
                 else:
                     raise NameError(f"Expression fonction inconnue : {name}()")

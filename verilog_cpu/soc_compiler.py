@@ -181,6 +181,41 @@ def expand_macros(lines: list[str]) -> list[str]:
                 "MOVI R5, 0xEF",
                 "STORE R4, R5",
             ]
+        elif op == "LLM_CLEAR":
+            out += [
+                "MOVI R4, 1",
+                "MOVI R5, 0xE8",
+                "STORE R4, R5",
+            ]
+        elif op == "LLM_PUSH":
+            arg = parts[1]
+            if arg.upper().startswith("R") and len(arg) == 2 and arg[1].isdigit():
+                out += [
+                    "MOVI R5, 0xE9",
+                    f"STORE {arg.upper()}, R5",
+                ]
+            else:
+                out += [
+                    f"MOVI R4, {arg}",
+                    "MOVI R5, 0xE9",
+                    "STORE R4, R5",
+                ]
+        elif op == "LLM_STEP":
+            out += [
+                "MOVI R4, 1",
+                "MOVI R5, 0xEA",
+                "STORE R4, R5",
+            ]
+        elif op == "LLM_WAIT":
+            lbl = f"__llm_wait_{macro_id}"
+            macro_id += 1
+            out += [
+                "MOVI R5, 0xEB",
+                f"{lbl}:",
+                "LOAD R6, R5",
+                "CMPI R6, 2",
+                f"JNZ {lbl}",
+            ]
         else:
             out.append(clean)
     return out
