@@ -33,8 +33,10 @@ module soc_ai_chip (
     localparam OP_JMP   = 5'd19;
     localparam OP_JZ    = 5'd20;
     localparam OP_JNZ   = 5'd21;
+    localparam OP_WFI   = 5'd22; // Wait For Interrupt (low-power CPU sleep until IRQ!)
+    localparam OP_IRET  = 5'd23; // Return from Interrupt (PC <= EPC)
 
-    // MMIO Addresses (CPU accesses NPU & UART via LOAD/STORE to 0xF0..0xF6)
+    // MMIO Addresses (CPU accesses NPU, UART & IRQ Controller via LOAD/STORE to 0xF0..0xF8)
     localparam MMIO_K_DIM    = 8'hF0;
     localparam MMIO_RELU_EN  = 8'hF1;
     localparam MMIO_START    = 8'hF2;
@@ -42,12 +44,20 @@ module soc_ai_chip (
     localparam MMIO_ARGMAX   = 8'hF4;
     localparam MMIO_MAX_VAL  = 8'hF5;
     localparam MMIO_UART_TX  = 8'hF6; // Write ASCII byte to hardware UART TX
+    localparam MMIO_IRQ_VEC  = 8'hF7; // Interrupt Service Routine (ISR) address
+    localparam MMIO_IRQ_EN   = 8'hF8; // Enable NPU-done hardware IRQ
 
     // Host CPU memories & registers
     reg [31:0] imem [0:255];
     reg [31:0] dmem [0:239]; // 0x00..0xEF = general RAM; 0xF0..0xFF = MMIO bus!
     reg [31:0] regs [0:7];
     reg [7:0]  pc;
+    reg [7:0]  epc;          // Exception PC saved automatically on IRQ
+    reg [7:0]  irq_vec;      // ISR entry point
+    reg        irq_en;
+    reg        irq_pending;
+    reg        in_irq;
+    reg        cpu_sleeping;
     reg        zf;
 
     assign cpu_r0 = regs[0];
@@ -138,7 +148,9 @@ module soc_ai_chip (
     integer i;
     always @(posedge clk or posedge rst) begin
         if (rst) begin
-            pc <= 8'd0; zf <= 1'b0; cpu_halted <= 1'b0; total_cycles <= 32'd0;
+            pc <= 8'd0; epc <= 8'd0; irq_vec <= 8'd0;
+            irq_en <= 1'b0; irq_pending <= 1'b0; in_irq <= 1'b0; cpu_sleeping <= 1'b0;
+            zf <= 1'b0; cpu_halted <= 1'b0; total_cycles <= 32'd0;
             cfg_k_dim <= 8'd16; cfg_relu_en <= 1'b0;
             dma_active <= 1'b0; dma_done <= 1'b0; npu_clear <= 1'b0; dma_step <= 8'd0;
             uart_tx_valid <= 1'b0; uart_tx_byte <= 8'd0;
@@ -152,59 +164,74 @@ module soc_ai_chip (
 
             // ---- DMA + NPU autonomous engine ----
             if (npu_clear) begin
-                // Start DMA on the cycle right after clearing NPU accumulators
                 dma_active <= 1'b1;
                 dma_step   <= 8'd0;
             end else if (dma_active) begin
                 if (dma_step == (cfg_k_dim + 8'd29)) begin
                     dma_active <= 1'b0;
                     dma_done   <= 1'b1;
+                    if (irq_en) irq_pending <= 1'b1; // Raise hardware NPU_DONE IRQ!
                 end else begin
                     dma_step <= dma_step + 8'd1;
                 end
             end
 
-            // ---- Host 32-bit CPU execution (runs concurrently with NPU!) ----
+            // ---- Host 32-bit CPU execution + Hardware Interrupt Dispatch ----
             if (!cpu_halted) begin
-                case (opcode)
-                    OP_HALT: cpu_halted <= 1'b1;
-                    OP_MOVI: begin regs[rd] <= imm; pc <= pc + 8'd1; end
-                    OP_MOV:  begin regs[rd] <= regs[ra]; pc <= pc + 8'd1; end
-                    OP_ADD:  begin regs[rd] <= regs[ra] + regs[rb]; pc <= pc + 8'd1; end
-                    OP_ADDI: begin regs[rd] <= regs[ra] + imm; pc <= pc + 8'd1; end
-                    OP_SUB:  begin regs[rd] <= regs[ra] - regs[rb]; pc <= pc + 8'd1; end
-                    OP_CMPI: begin zf <= (regs[ra] == imm); pc <= pc + 8'd1; end
-                    OP_JMP:  begin pc <= imm[7:0]; end
-                    OP_JZ:   begin pc <= zf ? imm[7:0] : (pc + 8'd1); end
-                    OP_JNZ:  begin pc <= (!zf) ? imm[7:0] : (pc + 8'd1); end
-                    OP_LOAD: begin
-                        if (load_addr == MMIO_STATUS)
-                            regs[rd] <= {30'd0, dma_done, dma_active};
-                        else if (load_addr == MMIO_ARGMAX)
-                            regs[rd] <= npu_argmax_class;
-                        else if (load_addr == MMIO_MAX_VAL)
-                            regs[rd] <= npu_argmax_val;
-                        else
-                            regs[rd] <= dmem[load_addr];
-                        pc <= pc + 8'd1;
-                    end
-                    OP_STORE: begin
-                        if (store_addr == MMIO_K_DIM)
-                            cfg_k_dim <= regs[ra][7:0];
-                        else if (store_addr == MMIO_RELU_EN)
-                            cfg_relu_en <= regs[ra][0];
-                        else if (store_addr == MMIO_START) begin
-                            npu_clear <= 1'b1;
-                            dma_done  <= 1'b0;
-                        end else if (store_addr == MMIO_UART_TX) begin
-                            uart_tx_valid <= 1'b1;
-                            uart_tx_byte  <= regs[ra][7:0];
-                        end else
-                            dmem[store_addr] <= regs[ra];
-                        pc <= pc + 8'd1;
-                    end
-                    default: cpu_halted <= 1'b1;
-                endcase
+                if (irq_pending && irq_en && !in_irq) begin
+                    // Hardware IRQ entry: save PC to EPC, wake CPU, jump to ISR!
+                    epc          <= pc;
+                    pc           <= irq_vec;
+                    irq_pending  <= 1'b0;
+                    in_irq       <= 1'b1;
+                    cpu_sleeping <= 1'b0;
+                end else if (!cpu_sleeping) begin
+                    case (opcode)
+                        OP_HALT: cpu_halted <= 1'b1;
+                        OP_MOVI: begin regs[rd] <= imm; pc <= pc + 8'd1; end
+                        OP_MOV:  begin regs[rd] <= regs[ra]; pc <= pc + 8'd1; end
+                        OP_ADD:  begin regs[rd] <= regs[ra] + regs[rb]; pc <= pc + 8'd1; end
+                        OP_ADDI: begin regs[rd] <= regs[ra] + imm; pc <= pc + 8'd1; end
+                        OP_SUB:  begin regs[rd] <= regs[ra] - regs[rb]; pc <= pc + 8'd1; end
+                        OP_CMPI: begin zf <= (regs[ra] == imm); pc <= pc + 8'd1; end
+                        OP_JMP:  begin pc <= imm[7:0]; end
+                        OP_JZ:   begin pc <= zf ? imm[7:0] : (pc + 8'd1); end
+                        OP_JNZ:  begin pc <= (!zf) ? imm[7:0] : (pc + 8'd1); end
+                        OP_WFI:  begin cpu_sleeping <= 1'b1; pc <= pc + 8'd1; end
+                        OP_IRET: begin pc <= epc; in_irq <= 1'b0; end
+                        OP_LOAD: begin
+                            if (load_addr == MMIO_STATUS)
+                                regs[rd] <= {30'd0, dma_done, dma_active};
+                            else if (load_addr == MMIO_ARGMAX)
+                                regs[rd] <= npu_argmax_class;
+                            else if (load_addr == MMIO_MAX_VAL)
+                                regs[rd] <= npu_argmax_val;
+                            else
+                                regs[rd] <= dmem[load_addr];
+                            pc <= pc + 8'd1;
+                        end
+                        OP_STORE: begin
+                            if (store_addr == MMIO_K_DIM)
+                                cfg_k_dim <= regs[ra][7:0];
+                            else if (store_addr == MMIO_RELU_EN)
+                                cfg_relu_en <= regs[ra][0];
+                            else if (store_addr == MMIO_START) begin
+                                npu_clear <= 1'b1;
+                                dma_done  <= 1'b0;
+                            end else if (store_addr == MMIO_UART_TX) begin
+                                uart_tx_valid <= 1'b1;
+                                uart_tx_byte  <= regs[ra][7:0];
+                            end else if (store_addr == MMIO_IRQ_VEC) begin
+                                irq_vec <= regs[ra][7:0];
+                            end else if (store_addr == MMIO_IRQ_EN) begin
+                                irq_en <= regs[ra][0];
+                            end else
+                                dmem[store_addr] <= regs[ra];
+                            pc <= pc + 8'd1;
+                        end
+                        default: cpu_halted <= 1'b1;
+                    endcase
+                end
             end
         end
     end

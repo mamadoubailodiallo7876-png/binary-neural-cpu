@@ -22,6 +22,8 @@ OPCODES = {
     "JMP":   19,
     "JZ":    20,
     "JNZ":   21,
+    "WFI":   22,
+    "IRET":  23,
 }
 
 
@@ -41,7 +43,7 @@ def pack(op: int, rd: int = 0, ra: int = 0, rb: int = 0, imm: int = 0) -> int:
 
 
 def expand_macros(lines: list[str]) -> list[str]:
-    """Expand high-level NPU macros into native SoC MMIO instructions."""
+    """Expand high-level NPU, UART, and IRQ macros into native SoC MMIO instructions."""
     out: list[str] = []
     macro_id = 0
     for raw in lines:
@@ -52,7 +54,6 @@ def expand_macros(lines: list[str]) -> list[str]:
         op = parts[0].upper()
 
         if op == "NPU_CFG":
-            # NPU_CFG k_dim, relu_en  (uses scratch R4, R5)
             k_dim, relu_en = parts[1], parts[2]
             out += [
                 f"MOVI R4, {k_dim}",
@@ -69,7 +70,6 @@ def expand_macros(lines: list[str]) -> list[str]:
                 "STORE R4, R5",
             ]
         elif op == "NPU_WAIT":
-            # NPU_WAIT count_reg  (polls MMIO_STATUS while incrementing count_reg concurrently!)
             cnt_reg = parts[1]
             lbl = f"__npu_wait_{macro_id}"
             macro_id += 1
@@ -83,7 +83,6 @@ def expand_macros(lines: list[str]) -> list[str]:
                 f"JNZ {lbl}",
             ]
         elif op == "NPU_ARGMAX":
-            # NPU_ARGMAX cls_reg, score_reg
             cls_reg, score_reg = parts[1], parts[2]
             out += [
                 "MOVI R5, 0xF4",
@@ -91,8 +90,18 @@ def expand_macros(lines: list[str]) -> list[str]:
                 "MOVI R5, 0xF5",
                 f"LOAD {score_reg}, R5",
             ]
+        elif op == "IRQ_SET":
+            # IRQ_SET isr_label -> register ISR vector (0xF7) and enable IRQ (0xF8)
+            isr_lbl = parts[1]
+            out += [
+                f"MOVI R4, {isr_lbl}",
+                "MOVI R5, 0xF7",
+                "STORE R4, R5",
+                "MOVI R4, 1",
+                "MOVI R5, 0xF8",
+                "STORE R4, R5",
+            ]
         elif op == "UART_PRINT":
-            # UART_PRINT "HELLO\n" -> emits MOVI R4, <ascii>; STORE R4, R5 (0xF6)
             q1 = clean.find('"')
             q2 = clean.rfind('"')
             text = clean[q1 + 1 : q2].replace("\\n", "\n")
@@ -101,7 +110,6 @@ def expand_macros(lines: list[str]) -> list[str]:
                 out.append(f"MOVI R4, {ord(ch)}")
                 out.append("STORE R4, R5")
         elif op == "UART_PUTR":
-            # UART_PUTR Rx -> sends register Rx low byte over UART TX
             src_reg = parts[1]
             out += [
                 "MOVI R5, 0xF6",
@@ -129,10 +137,11 @@ def compile_asm(source: str) -> list[int]:
         if op_name not in OPCODES:
             raise ValueError(f"Instruction inconnue : {op_name}")
         op = OPCODES[op_name]
-        if op_name == "HALT":
+        if op_name in ("HALT", "WFI", "IRET"):
             words.append(pack(op))
         elif op_name == "MOVI":
-            words.append(pack(op, rd=reg_id(args[0]), imm=parse_int(args[1])))
+            val = labels[args[1]] if args[1] in labels else parse_int(args[1])
+            words.append(pack(op, rd=reg_id(args[0]), imm=val))
         elif op_name == "MOV":
             words.append(pack(op, rd=reg_id(args[0]), ra=reg_id(args[1])))
         elif op_name in ("ADD", "SUB"):
