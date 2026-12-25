@@ -168,6 +168,26 @@ assert len(samples) >= 100000 and 0.3 < peak <= 1.0
 echo "PASS"
 PASS=$((PASS + 1))
 
+printf "  [Audio]   Micro Anti-Bruit IA (+9.2 dB SNR)  ... "
+python3 -c '
+import math, struct, wave
+def rd(p):
+    with wave.open(p, "rb") as wf:
+        raw = wf.readframes(wf.getnframes())
+    return [s / 32767.0 for s in struct.unpack(f"<{len(raw)//2}h", raw)]
+c = rd("'"${ROOT}"'/neural_audio/neural_synth_melody.wav")
+n = rd("'"${ROOT}"'/neural_audio/mic_noisy_input.wav")
+d = rd("'"${ROOT}"'/neural_audio/mic_denoised_output.wav")
+def snr(ref, tst):
+    sp = sum(x*x for x in ref) / len(ref)
+    np = sum((a-b)**2 for a, b in zip(ref, tst)) / len(ref)
+    return 10.0 * math.log10(sp / max(np, 1e-12))
+gain = snr(c, d) - snr(c, n)
+assert gain >= 8.0, f"SNR gain too low: {gain:.2f} dB"
+'
+echo "PASS"
+PASS=$((PASS + 1))
+
 echo "============================================================"
 echo "  SUCCÈS TOTAL : ${PASS}/${PASS} VÉRIFICATIONS PASS !"
 echo "============================================================"
