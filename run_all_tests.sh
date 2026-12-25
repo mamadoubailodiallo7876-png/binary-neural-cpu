@@ -221,6 +221,13 @@ rm -f /tmp/neural_riscv_os_ci /tmp/neural_os_desktop_ci.ppm
 echo "PASS"
 PASS=$((PASS + 1))
 
+printf "  [C++ Lx]  Linux-Grade RV32IMA+Sv32+M/S/U SoC ... "
+g++ -O3 "${ROOT}/neural_alu/neural_linux_soc.cpp" -o /tmp/neural_linux_soc_ci
+/tmp/neural_linux_soc_ci > /dev/null
+rm -f /tmp/neural_linux_soc_ci
+echo "PASS"
+PASS=$((PASS + 1))
+
 echo "============================================================"
 echo "  SUCCÈS TOTAL : ${PASS}/${PASS} VÉRIFICATIONS PASS !"
 echo "============================================================"

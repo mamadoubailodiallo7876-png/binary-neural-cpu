@@ -2,10 +2,11 @@
 
 [![Hardware & Neural CI](https://github.com/mamadoubailodiallo7876-png/binary-neural-cpu/actions/workflows/ci.yml/badge.svg)](https://github.com/mamadoubailodiallo7876-png/binary-neural-cpu/actions/workflows/ci.yml)
 
-Projet complet de bout en bout explorant le calcul binaire depuis les réseaux de neurones jusqu'à la conception matérielle synthétisable en Verilog (simulée sur `iverilog` et synthétisée sur FPGA Lattice ECP5-85F avec `yosys` — **76/76 vérifications CI PASS**) :
+Projet complet de bout en bout explorant le calcul binaire depuis les réseaux de neurones jusqu'à la conception matérielle synthétisable en Verilog (simulée sur `iverilog` et synthétisée sur FPGA Lattice ECP5-85F avec `yosys` — **77/77 vérifications CI PASS**) :
 
 1. **IA Arithmétique Binaire 8 bits & 16 bits** — MLP résiduel auto-améliorant (`98,02 %` exact en 8 bits)
 2. **Suite EXTREME 100 % Neuronale (AVX-512 / AVX2 / Python / HTML5)** — **100,00 % bit-exact** :
+   - **SoC Linux-Ready RISC-V (`RV32IMA + Zicsr + Sv32 + M/S/U + VirtIO`)** (`neural_alu/neural_linux_soc.cpp`) : 3 anneaux de privilège (**M-mode OpenSBI → S-mode Kernel → U-mode `/bin/init`**), **MMU matérielle `Sv32` 2 niveaux** (`satp`, 73 page walks + piège `Page Fault`), **16 Mo DRAM (`0x80000000`)**, **NS16550A UART**, **CLINT**, **VirtIO-Block DMA**, atomiques **`LR.W`/`SC.W`** et syscalls ABI Linux (`SYS_write`/`SYS_exit`) à **`0,88 MHz`**
    - **Ordinateur Fonctionnel NEURAL-OS v1.0 + GPU v5 (`57,1 FPS`)** (`neural_alu/neural_riscv_os_cpu.cpp`) : vrai noyau RISC-V **`RV32IMA + Zicsr + Timer IRQ`** (atomiques `AMOSWAP`/`AMOADD`, `CSRRW`/`ECALL`/`MRET`, ALU intra-mot 16 bits/appel AVX-512 à `0,73 MHz` mono-cœur) qui boote en **`0,64 ms`** et pilote le **GPU Neuronal v5 AVX-512** (`537,5 M passes/s`, **`57,1 FPS`**) pour afficher le bureau graphique `1280×720` avec terminal UART + viewport 3D en direct
    - **Cellules Logiques Ultra-Compactes AVX-512** (`neural_alu/train_extreme_cells.py`, **71 params au total** : Full Adder/Sub 30p, Bitwise 25p, Mux 16p — **100,00 % exactes**)
    - **Cluster CPU RISC-V RV32IM 64 Cœurs AVX-512** (`neural_alu/neural_riscv_cpu_extreme.cpp`) : **9,46 MHz équivalent (`9,46 M instr/s`)**, **646 M passes/s**, **Prédicteur de Branchement Perceptron INT8 en ligne** intégré (`-77,2 %` flushs) — **100 % bit-exact** sur `rv32i_fib.s` & `rv32im_math.s`
@@ -33,7 +34,7 @@ Projet complet de bout en bout explorant le calcul binaire depuis les réseaux d
 
 Voir le rapport complet généré par `yosys synth_ecp5` dans **[FPGA_SYNTHESIS_REPORT.md](FPGA_SYNTHESIS_REPORT.md)** (**18 blocs IP synthétisés**).
 
-## Vérification complète (76/76 checks)
+## Vérification complète (77/77 checks)
 
 ```bash
 ./run_all_tests.sh
