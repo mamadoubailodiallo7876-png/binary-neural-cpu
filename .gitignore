@@ -4,10 +4,11 @@ __pycache__/
 *.pyc
 *.pyo
 
-# Compiled Verilog simulation binaries & waveform dumps
+# Compiled binaries & waveform dumps
 verilog_cpu/cpu32_sim
 verilog_cpu/multicore_sim
 verilog_cpu/*.vcd
+neural_cpu/neural_vm_fast
 
 # Large MLP checkpoints (reproducible via train scripts)
 best_model.pt
