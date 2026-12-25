@@ -30,12 +30,12 @@ echo "============================================================"
 echo "  BINARY NEURAL CPU — SUITE DE VÉRIFICATION COMPLÈTE"
 echo "============================================================"
 
-echo -e "\n[1/4] Compilateur Firmware SoC (Python -> firmware.hex)"
-(cd "${VDIR}" && python3 soc_compiler.py ai_firmware.asm -o firmware.hex > /dev/null)
-echo "  [Python]  soc_compiler.py (ai_firmware.asm)  ... PASS"
+echo -e "\n[1/4] Compilateur Firmware SoC (Python -> firmware.hex & bootloader.hex)"
+(cd "${VDIR}" && python3 soc_compiler.py ai_firmware.asm -o firmware.hex > /dev/null && python3 soc_compiler.py bootloader.asm -o bootloader.hex > /dev/null)
+echo "  [Python]  soc_compiler.py (firmware + boot)  ... PASS"
 PASS=$((PASS + 1))
 
-echo -e "\n[2/4] Simulation matérielle Verilog (13 bancs de test)"
+echo -e "\n[2/4] Simulation matérielle Verilog (14 bancs de test)"
 run_verilog_test "CPU 32-bit monocycle"            "t1"  alu32.v cpu32.v tb_cpu32.v
 run_verilog_test "CPU 4 cœurs monocycle"           "t2"  alu32.v cpu32.v multicore_cpu32.v tb_multicore_cpu32.v
 run_verilog_test "CPU Pipeliné 5 étages"           "t3"  alu32.v cpu32_pipelined.v tb_cpu32_pipelined.v
@@ -48,7 +48,8 @@ run_verilog_test "NPU Systolic Array 16x16"        "t9"  soc_npu_16x16.v tb_soc_
 run_verilog_test "SoC IA Complet (CPU+DMA+NPU)"    "t10" soc_npu_16x16.v soc_ai_chip.v tb_soc_ai_chip.v
 run_verilog_test "Boot Firmware -> SoC"            "t11" soc_npu_16x16.v soc_ai_chip.v tb_soc_firmware.v
 run_verilog_test "IA Réelle 0-9 sur SoC Verilog"   "t12" soc_npu_16x16.v soc_ai_chip.v tb_soc_real_ai.v
-run_verilog_test "Diviseur séquentiel 32-bit"      "t13" div32_seq.v tb_div32_seq.v
+run_verilog_test "Bootloader UART + NPU SoC"       "t13" soc_npu_16x16.v soc_ai_chip.v tb_soc_bootloader.v
+run_verilog_test "Diviseur séquentiel 32-bit"      "t14" div32_seq.v tb_div32_seq.v
 
 echo -e "\n[3/4] Synthèse FPGA Lattice ECP5 (Yosys)"
 for item in "mac_pe:npu_systolic_8x8.v" "simd_unit128:simd_unit128.v" "alu32_fast:alu32_fast.v" "div32_seq:div32_seq.v"; do

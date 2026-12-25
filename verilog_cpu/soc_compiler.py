@@ -91,6 +91,22 @@ def expand_macros(lines: list[str]) -> list[str]:
                 "MOVI R5, 0xF5",
                 f"LOAD {score_reg}, R5",
             ]
+        elif op == "UART_PRINT":
+            # UART_PRINT "HELLO\n" -> emits MOVI R4, <ascii>; STORE R4, R5 (0xF6)
+            q1 = clean.find('"')
+            q2 = clean.rfind('"')
+            text = clean[q1 + 1 : q2].replace("\\n", "\n")
+            out.append("MOVI R5, 0xF6")
+            for ch in text:
+                out.append(f"MOVI R4, {ord(ch)}")
+                out.append("STORE R4, R5")
+        elif op == "UART_PUTR":
+            # UART_PUTR Rx -> sends register Rx low byte over UART TX
+            src_reg = parts[1]
+            out += [
+                "MOVI R5, 0xF6",
+                f"STORE {src_reg}, R5",
+            ]
         else:
             out.append(clean)
     return out

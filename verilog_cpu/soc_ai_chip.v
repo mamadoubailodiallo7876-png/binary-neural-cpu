@@ -16,7 +16,9 @@ module soc_ai_chip (
     output wire [31:0] cpu_r1,
     output wire [31:0] cpu_r2,
     output wire [31:0] npu_argmax_class,
-    output wire signed [31:0] npu_argmax_val
+    output wire signed [31:0] npu_argmax_val,
+    output reg         uart_tx_valid,
+    output reg  [7:0]  uart_tx_byte
 );
     // CPU Opcodes
     localparam OP_HALT  = 5'd0;
@@ -32,13 +34,14 @@ module soc_ai_chip (
     localparam OP_JZ    = 5'd20;
     localparam OP_JNZ   = 5'd21;
 
-    // MMIO Addresses (CPU accesses NPU via LOAD/STORE to 0xF0..0xF5)
+    // MMIO Addresses (CPU accesses NPU & UART via LOAD/STORE to 0xF0..0xF6)
     localparam MMIO_K_DIM    = 8'hF0;
     localparam MMIO_RELU_EN  = 8'hF1;
     localparam MMIO_START    = 8'hF2;
     localparam MMIO_STATUS   = 8'hF3; // bit 0 = busy, bit 1 = done
     localparam MMIO_ARGMAX   = 8'hF4;
     localparam MMIO_MAX_VAL  = 8'hF5;
+    localparam MMIO_UART_TX  = 8'hF6; // Write ASCII byte to hardware UART TX
 
     // Host CPU memories & registers
     reg [31:0] imem [0:255];
@@ -138,12 +141,14 @@ module soc_ai_chip (
             pc <= 8'd0; zf <= 1'b0; cpu_halted <= 1'b0; total_cycles <= 32'd0;
             cfg_k_dim <= 8'd16; cfg_relu_en <= 1'b0;
             dma_active <= 1'b0; dma_done <= 1'b0; npu_clear <= 1'b0; dma_step <= 8'd0;
+            uart_tx_valid <= 1'b0; uart_tx_byte <= 8'd0;
             for (i = 0; i < 8; i = i + 1) regs[i] <= 32'd0;
         end else begin
             if (!cpu_halted) total_cycles <= total_cycles + 32'd1;
 
-            // Default clear pulse off
-            npu_clear <= 1'b0;
+            // Default single-cycle pulses off
+            npu_clear     <= 1'b0;
+            uart_tx_valid <= 1'b0;
 
             // ---- DMA + NPU autonomous engine ----
             if (npu_clear) begin
@@ -191,6 +196,9 @@ module soc_ai_chip (
                         else if (store_addr == MMIO_START) begin
                             npu_clear <= 1'b1;
                             dma_done  <= 1'b0;
+                        end else if (store_addr == MMIO_UART_TX) begin
+                            uart_tx_valid <= 1'b1;
+                            uart_tx_byte  <= regs[ra][7:0];
                         end else
                             dmem[store_addr] <= regs[ra];
                         pc <= pc + 8'd1;
