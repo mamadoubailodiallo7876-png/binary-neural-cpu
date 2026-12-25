@@ -28,6 +28,9 @@ MODULES: list[tuple[str, str, str]] = [
     ("fpu_add32",        "fpu_ieee754.v",            "Additionneur/Soustracteur IEEE-754 FP32 (+ RNE)"),
     ("riscv_rv32i_alu",  "riscv_rv32i.v",            "ALU officielle RISC-V RV32I (10 opérations)"),
     ("spi_master",       "spi_master.v",             "Contrôleur SPI Master Mode 0 (4 fils full-duplex)"),
+    ("l1_cache_wb",      "l1_cache_wb.v",            "Contrôleur Cache L1 Write-Back (16x4 mots + Dirty)"),
+    ("mesi_fsm_unit",    "dual_core_coherent_l1.v",  "Machine à états MESI (Cohérence Dual-Core)"),
+    ("i2c_master",       "i2c_master.v",             "Contrôleur I2C Master 2 fils (START/ADDR/ACK/STOP)"),
 ]
 
 

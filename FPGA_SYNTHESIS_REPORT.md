@@ -19,9 +19,12 @@ Synthèse matérielle réelle exécutée via `yosys synth_ecp5` sur les **15 blo
 | `fpu_add32` | `fpu_ieee754.v` | Additionneur/Soustracteur IEEE-754 FP32 (+ RNE) | 1,814 | 1,123 | 0 | 184 | 0 | 1.34% |
 | `riscv_rv32i_alu` | `riscv_rv32i.v` | ALU officielle RISC-V RV32I (10 opérations) | 2,711 | 1,508 | 0 | 64 | 0 | 1.80% |
 | `spi_master` | `spi_master.v` | Contrôleur SPI Master Mode 0 (4 fils full-duplex) | 139 | 72 | 36 | 0 | 0 | 0.09% |
-| **TOTAL (15 blocs)** | — | **Somme des 15 blocs IP** | **14,451** | **8,161** | **1,382** | — | **38** | **9.76%** |
+| `l1_cache_wb` | `l1_cache_wb.v` | Contrôleur Cache L1 Write-Back (16x4 mots + Dirty) | 14,921 | 8,621 | 2,403 | 80 | 0 | 10.31% |
+| `mesi_fsm_unit` | `dual_core_coherent_l1.v` | Machine à états MESI (Cohérence Dual-Core) | 37 | 21 | 0 | 0 | 0 | 0.03% |
+| `i2c_master` | `i2c_master.v` | Contrôleur I2C Master 2 fils (START/ADDR/ACK/STOP) | 144 | 81 | 36 | 0 | 0 | 0.10% |
+| **TOTAL (15 blocs)** | — | **Somme des 15 blocs IP** | **29,553** | **16,884** | **3,821** | — | **38** | **20.19%** |
 
 ## Analyse matérielle
-- **Occupation totale sur Lattice ECP5-85F** : **8,161 / 83,640 LUT4 (9.76 %)** et **38 / 156 DSP MULT18X18D (24.36 %)**.
+- **Occupation totale sur Lattice ECP5-85F** : **16,884 / 83,640 LUT4 (20.19 %)** et **38 / 156 DSP MULT18X18D (24.36 %)**.
 - Tous les 15 blocs IP synthétisent proprement en portes logiques ECP5 réelles (`LUT4`, `TRELLIS_FF`, `CCU2C`, `MULT18X18D`) sans aucune primitive non synthétisable.
 - Le bloc `mac_pe_int8` (base du NPU Quad-Tile 1 024-MAC) ne consomme qu'**un seul DSP `MULT18X18D`** (ou quelques dizaines de LUTs), ce qui permet de dimensionner facilement des matrices systoliques `8×8` à `16×16` sur un FPGA ECP5-85F physique (et `4×16×16` sur un FPGA Ultrascale+ / ASIC).
