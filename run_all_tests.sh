@@ -277,6 +277,18 @@ rm -f /tmp/neural_linux_boot_ci
 echo "PASS"
 PASS=$((PASS + 1))
 
+printf "  [Silic3]  ReRAM/CMOS Analog SPICE + Monte-Carlo ... "
+python3 "${ROOT}/neural_silicon/silicon_physics_3_4.py" --ci > /dev/null
+echo "PASS"
+PASS=$((PASS + 1))
+
+printf "  [Lx 3/4]  100%% Neural INT8 Core Linux 6.5.12    ... "
+g++ -O3 -std=c++17 "${ROOT}/neural_silicon/neural_silicon_linux_3_4.cpp" -o /tmp/neural_lx34_ci
+/tmp/neural_lx34_ci --image "${ROOT}/neural_linux/Image" --dtb "${ROOT}/neural_linux/sixtyfourmb.dtb" --ci > /dev/null
+rm -f /tmp/neural_lx34_ci
+echo "PASS"
+PASS=$((PASS + 1))
+
 echo "============================================================"
 echo "  SUCCÈS TOTAL : ${PASS}/${PASS} VÉRIFICATIONS PASS !"
 echo "============================================================"
