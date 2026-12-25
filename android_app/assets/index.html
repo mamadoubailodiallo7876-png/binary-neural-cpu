@@ -207,7 +207,7 @@
     </div>
   </section>
 
-  <!-- TAB 3: NEURAL VM 16x16 SCREEN -->
+  <!-- TAB 3: NEURAL VM 16x16 SCREEN + LIVE ASSEMBLY IDE -->
   <section id="tab-vm" class="tab-panel">
     <div class="card">
       <div class="label">Écran virtuel 16×16 du Neural VM</div>
@@ -217,12 +217,38 @@
         <div class="pill" onclick="drawSprite('heart', this)">Cœur</div>
         <div class="pill" onclick="drawSprite('invader', this)">Invader</div>
         <div class="pill" onclick="drawSprite('rocket', this)">Fusée</div>
-        <div class="pill" onclick="drawSprite('xor', this)">Damier XOR</div>
-        <div class="pill" onclick="drawSprite('fractal', this)">Fractale 4c</div>
+        <div class="pill" onclick="drawSprite('xor', this)">Damier</div>
+        <div class="pill" onclick="drawSprite('fractal', this)">Fractale</div>
       </div>
-      <p id="vm-desc" style="font-size:12px;color:var(--muted);margin:10px 0 0;text-align:center;">
+      <p id="vm-desc" style="font-size:12px;color:var(--muted);margin:8px 0 0;text-align:center;">
         Rendu 16×16 généré par le Core 3 du Neural Computer.
       </p>
+    </div>
+
+    <div class="card">
+      <div class="label">Console Assembleur Neural VM (exécuté sur tes neurones !)</div>
+      <div class="preset-row" style="margin-top:0;margin-bottom:8px;">
+        <span class="preset" onclick="loadAsmPreset('fib')">Fibonacci F(12)</span>
+        <span class="preset" onclick="loadAsmPreset('fact')">Factorielle 8!</span>
+        <span class="preset" onclick="loadAsmPreset('gcd')">PGCD(1071,462)</span>
+        <span class="preset" onclick="loadAsmPreset('draw')">Dessin DRAW</span>
+      </div>
+      <textarea id="asm-editor" rows="8" style="width:100%;padding:10px;border-radius:10px;background:#090E1C;color:#E2E8F0;border:1px solid var(--border);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.45;resize:vertical;">MOV R0, 0
+MOV R1, 1
+MOV R2, 12
+loop:
+CMP R2, 0
+JZ done
+ADD R3, R0, R1
+MOV R0, R1
+MOV R1, R3
+SUB R2, R2, 1
+JMP loop
+done:
+PRINT R0
+HALT</textarea>
+      <button class="btn-primary" onclick="runAsmProgram()">▶ Exécuter sur le Neural VM</button>
+      <div id="asm-out" class="bin-box" style="display:none;color:#34D399;"></div>
     </div>
   </section>
 
@@ -516,6 +542,59 @@
       fractal: 'Fractale 4 nuances rendue en 1,37 µs sur les 4 cœurs Superscalaires Verilog !'
     };
     document.getElementById('vm-desc').textContent = desc[kind] || '';
+  }
+
+  // ---- Interactive Neural VM Assembly Runner ----
+  const ASM_PRESETS = {
+    fib: "MOV R0, 0\nMOV R1, 1\nMOV R2, 12\nloop:\nCMP R2, 0\nJZ done\nADD R3, R0, R1\nMOV R0, R1\nMOV R1, R3\nSUB R2, R2, 1\nJMP loop\ndone:\nPRINT R0\nHALT",
+    fact: "MOV R0, 1\nMOV R1, 8\nloop:\nCMP R1, 1\nJZ done\nMUL R0, R0, R1\nSUB R1, R1, 1\nJMP loop\ndone:\nPRINT R0\nHALT",
+    gcd: "MOV R0, 1071\nMOV R1, 462\nloop:\nCMP R1, 0\nJZ done\nMOD R2, R0, R1\nMOV R0, R1\nMOV R1, R2\nJMP loop\ndone:\nPRINT R0\nHALT",
+    draw: "MOV R0, 0\nloop:\nCMP R0, 15\nJGT done\nDRAW R0, R0, 1\nSUB R1, 15, R0\nDRAW R0, R1, 2\nDRAW R0, 0, 3\nDRAW R0, 15, 3\nADD R0, R0, 1\nJMP loop\ndone:\nPRINT 1\nHALT"
+  };
+
+  function loadAsmPreset(key) {
+    document.getElementById('asm-editor').value = ASM_PRESETS[key];
+    runAsmProgram();
+  }
+
+  function runAsmProgram() {
+    const outBox = document.getElementById('asm-out');
+    if (typeof NeuralBridge === 'undefined') {
+      outBox.style.display = 'block';
+      outBox.textContent = 'Bridge Android indisponible';
+      return;
+    }
+    const code = document.getElementById('asm-editor').value;
+    const data = JSON.parse(NeuralBridge.runAsm(code));
+    outBox.style.display = 'block';
+    if (!data.ok) {
+      outBox.style.color = '#F87171';
+      outBox.textContent = 'Erreur : ' + data.error;
+      return;
+    }
+    outBox.style.color = '#34D399';
+    outBox.innerHTML =
+      '<b>PRINT :</b> [' + data.outputs.join(', ') + ']<br>' +
+      '<b>R0..R3 :</b> ' + data.regs.slice(0, 4).join(' | ') + '<br>' +
+      '<b>Exécuté :</b> ' + data.steps + ' instructions neuronales en ' + data.ms + ' ms';
+
+    if (data.drew && data.screen && data.screen.length === 256) {
+      const ctx = document.getElementById('vm-canvas').getContext('2d');
+      const sz = 16;
+      const colors = { '0': '#060913', '1': '#38BDF8', '2': '#818CF8', '3': '#FBBF24' };
+      ctx.fillStyle = '#060913';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          const ch = data.screen[y * 16 + x];
+          if (ch !== '0') {
+            ctx.fillStyle = colors[ch] || '#34D399';
+            ctx.fillRect(x * sz + 1, y * sz + 1, sz - 2, sz - 2);
+          }
+        }
+      }
+      document.getElementById('vm-desc').textContent = 'Dessiné en direct par ton programme assembleur !';
+    }
   }
 
   // Run initial calculation on launch

@@ -10,6 +10,7 @@ import android.webkit.WebView;
 public class MainActivity extends Activity {
 
     private final NeuralALU neuralAlu = new NeuralALU();
+    private final NeuralVM neuralVm = new NeuralVM();
 
     private final class NeuralBridge {
         @JavascriptInterface
@@ -20,6 +21,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String classifyDigit(String bits64) {
             return DigitClassifier.classifyJson(bits64);
+        }
+
+        @JavascriptInterface
+        public String runAsm(String source) {
+            return neuralVm.runJson(source);
         }
     }
 
