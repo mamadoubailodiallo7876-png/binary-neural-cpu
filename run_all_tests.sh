@@ -41,7 +41,7 @@ PASS=$((PASS + 1))
 echo "  [Python]  rv32i_asm.py (RV32I/M/F + SoC)     ... PASS"
 PASS=$((PASS + 1))
 
-echo -e "\n[2/4] Simulation matérielle Verilog (36 bancs de test)"
+echo -e "\n[2/4] Simulation matérielle Verilog (37 bancs de test)"
 run_verilog_test "CPU 32-bit monocycle"            "t1"  alu32.v cpu32.v tb_cpu32.v
 run_verilog_test "CPU 4 cœurs monocycle"           "t2"  alu32.v cpu32.v multicore_cpu32.v tb_multicore_cpu32.v
 run_verilog_test "CPU Pipeliné 5 étages"           "t3"  alu32.v cpu32_pipelined.v tb_cpu32_pipelined.v
@@ -78,9 +78,10 @@ run_verilog_test "RISC-V RV32IM Pipeliné 5 étages" "t33" riscv_rv32i.v riscv_r
 run_verilog_test "Cœur Standard RISC-V RV32IMF"    "t34" riscv_rv32i.v fpu_ieee754.v riscv_rv32imf_core.v tb_riscv_rv32imf.v
 run_verilog_test "RISC-V RV32IM + BP 2-bit BTB"    "t35" riscv_rv32i.v riscv_rv32im_bp.v tb_riscv_rv32im_bp.v
 run_verilog_test "SoC Unifié RISC-V RV32IMF+NPU"   "t36" riscv_rv32i.v fpu_ieee754.v npu_quad_tile_int8.v vga_framebuffer.v soc_riscv_ai.v tb_soc_riscv_ai.v
+run_verilog_test "Cache L1 Write-Back Matériel"    "t37" l1_cache_wb.v tb_l1_cache_wb.v
 
 echo -e "\n[3/4] Synthèse FPGA Lattice ECP5 (Yosys)"
-for item in "mac_pe:npu_systolic_8x8.v" "mac_pe_int8:npu_quad_tile_int8.v" "simd_unit128:simd_unit128.v" "alu32_fast:alu32_fast.v" "div32_seq:div32_seq.v" "vga_framebuffer:vga_framebuffer.v" "conv3x3_pe:cnn_conv2d_engine.v" "maxpool2x2_unit:cnn_conv2d_engine.v" "dot8_pe:transformer_attn_engine.v" "exp_lut_unit:transformer_attn_engine.v" "mmu_unit:cpu32_os_mmu.v" "fpu_mul32:fpu_ieee754.v" "fpu_add32:fpu_ieee754.v" "riscv_rv32i_alu:riscv_rv32i.v" "spi_master:spi_master.v"; do
+for item in "mac_pe:npu_systolic_8x8.v" "mac_pe_int8:npu_quad_tile_int8.v" "simd_unit128:simd_unit128.v" "alu32_fast:alu32_fast.v" "div32_seq:div32_seq.v" "vga_framebuffer:vga_framebuffer.v" "conv3x3_pe:cnn_conv2d_engine.v" "maxpool2x2_unit:cnn_conv2d_engine.v" "dot8_pe:transformer_attn_engine.v" "exp_lut_unit:transformer_attn_engine.v" "mmu_unit:cpu32_os_mmu.v" "fpu_mul32:fpu_ieee754.v" "fpu_add32:fpu_ieee754.v" "riscv_rv32i_alu:riscv_rv32i.v" "spi_master:spi_master.v" "l1_cache_wb:l1_cache_wb.v"; do
   top="${item%%:*}"
   src="${item##*:}"
   printf "  [Yosys]   synth_ecp5 %-23s ... " "${top}"
