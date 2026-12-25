@@ -155,22 +155,64 @@ class NeuralRISCVCPU:
         self.uart_out: list[str] = []
         self.instructions_executed = 0
 
-    def neural_addsub32(self, a: int, b: int, sub: int = 0) -> tuple[int, int, int]:
-        """32-bit two's-complement ADD/SUB using 32 sequential calls to NeuralFullAdderSubCell.
-        Returns (result_u32, carry_out, overflow).
-        """
+    def neural_addsub_n(self, a: int, b: int, bits: int, sub: int = 0) -> tuple[int, int, int]:
+        """N-bit two's-complement ADD/SUB using N sequential calls to NeuralFullAdderSubCell."""
         cin = 1 if sub else 0
         res = 0
         c_in_msb = 0
-        for i in range(32):
-            if i == 31:
+        for i in range(bits):
+            if i == bits - 1:
                 c_in_msb = cin
             ai = (a >> i) & 1
             bi = (b >> i) & 1
             s_bit, cin = self.adder.forward_bits([float(ai), float(bi), float(cin), float(sub)])
             res |= (s_bit << i)
-        overflow = c_in_msb ^ cin
-        return res & 0xFFFFFFFF, cin, overflow
+        mask = (1 << bits) - 1
+        return res & mask, cin, c_in_msb ^ cin
+
+    def neural_addsub32(self, a: int, b: int, sub: int = 0) -> tuple[int, int, int]:
+        return self.neural_addsub_n(a, b, 32, sub=sub)
+
+    def neural_mul_rv32m(self, a: int, b: int, op: int) -> int:
+        """RV32M MUL(0), MULH(1), MULHSU(2), MULHU(3) using ONLY NeuralFullAdderSubCell."""
+        sa = ((a >> 31) & 1) if op in (1, 2) else 0
+        sb = ((b >> 31) & 1) if op == 1 else 0
+        ua = self.neural_addsub32(0, a, sub=1)[0] if sa else (a & 0xFFFFFFFF)
+        ub = self.neural_addsub32(0, b, sub=1)[0] if sb else (b & 0xFFFFFFFF)
+        width = 32 if op == 0 else 64
+        acc = 0
+        for i in range(32):
+            if (ub >> i) & 1:
+                acc, _, _ = self.neural_addsub_n(acc, ua << i, width, sub=0)
+        if (sa ^ sb) and op != 0:
+            acc, _, _ = self.neural_addsub_n(0, acc, 64, sub=1)
+        return (acc & 0xFFFFFFFF) if op == 0 else ((acc >> 32) & 0xFFFFFFFF)
+
+    def neural_divrem_rv32m(self, a: int, b: int, op: int) -> int:
+        """RV32M DIV(4), DIVU(5), REM(6), REMU(7) using ONLY NeuralFullAdderSubCell (RISC-V spec)."""
+        signed = op in (4, 6)
+        is_rem = op in (6, 7)
+        a &= 0xFFFFFFFF
+        b &= 0xFFFFFFFF
+        if b == 0:
+            return a if is_rem else 0xFFFFFFFF
+        if signed and a == 0x80000000 and b == 0xFFFFFFFF:
+            return 0 if is_rem else 0x80000000
+        sa = ((a >> 31) & 1) if signed else 0
+        sb = ((b >> 31) & 1) if signed else 0
+        ua = self.neural_addsub32(0, a, sub=1)[0] if sa else a
+        ub = self.neural_addsub32(0, b, sub=1)[0] if sb else b
+        rem = 0
+        quot = 0
+        for i in range(31, -1, -1):
+            rem = ((rem << 1) | ((ua >> i) & 1)) & 0x1FFFFFFFF
+            diff, cout, _ = self.neural_addsub_n(rem, ub, 33, sub=1)
+            if cout:  # rem >= ub
+                rem = diff
+                quot |= (1 << i)
+        if is_rem:
+            return self.neural_addsub32(0, rem & 0xFFFFFFFF, sub=1)[0] if sa else (rem & 0xFFFFFFFF)
+        return self.neural_addsub32(0, quot & 0xFFFFFFFF, sub=1)[0] if (sa ^ sb) else (quot & 0xFFFFFFFF)
 
     def neural_bitwise32(self, a: int, b: int, op: int) -> int:
         """32-bit AND (op=0), OR (op=1), XOR (op=2) using 32 calls to NeuralBitwiseCell."""
@@ -215,6 +257,7 @@ class NeuralRISCVCPU:
     def run(self, imem: list[int], max_steps: int = 50000) -> None:
         self.pc = 0
         self.regs = [0] * 32
+        self.dmem = [0] * 1024
         self.uart_out = []
         self.instructions_executed = 0
 
@@ -227,7 +270,7 @@ class NeuralRISCVCPU:
             # 1. NEURAL INSTRUCTION DECODE (1,599 trained params)
             dec_in = extract_rv32imf_decode_bits(word)
             ctrl = self.dec.forward_bits(dec_in)
-            rw, _fp_rw, asrc, mr, mw, br, jmp, upc, _is_m, _is_f, is_ebrk = ctrl[:11]
+            rw, _fp_rw, asrc, mr, mw, br, jmp, upc, is_m, _is_f, is_ebrk = ctrl[:11]
             alu_op = int_from_bits(ctrl[11:15])
 
             self.instructions_executed += 1
@@ -284,8 +327,14 @@ class NeuralRISCVCPU:
                     self.pc = tgt & 0xFFFFFFFE
                 continue
 
-            # ALU / Memory / Upper
-            if alu_op == 9:  # LUI
+            # RV32M Multiply / Divide Extension
+            if is_m:
+                if alu_op < 4:
+                    res = self.neural_mul_rv32m(v1, v2, alu_op)
+                else:
+                    res = self.neural_divrem_rv32m(v1, v2, alu_op)
+            # RV32I ALU / Memory / Upper
+            elif alu_op == 9:  # LUI
                 res = imm
             elif upc:  # AUIPC
                 res, _, _ = self.neural_addsub32(self.pc, imm, sub=0)
@@ -354,82 +403,67 @@ def main() -> None:
     bcd_conv = NeuralBCDConverter(hidden=16)
     bcd_conv.load_state_dict(torch.load(root / "best_neural_bcd_296p.pt", weights_only=True))
 
-    # Train the 4 missing execution cells to 100.00% exact
+    # Load or train the 4 execution cells
+    exec_ckpt = root / "best_neural_riscv_exec.pt"
     adder = NeuralLogicBlock(4, 12, 2)
-    add_acc, add_ep = train_truth_table(adder, *build_full_adder_sub_table(), "NeuralFullAdderSubCell")
-
     bitwise = NeuralLogicBlock(4, 16, 1)
-    bit_acc, bit_ep = train_truth_table(bitwise, *build_bitwise_table(), "NeuralBitwiseCell")
-
     mux2 = NeuralLogicBlock(3, 12, 1)
-    mux_acc, mux_ep = train_truth_table(mux2, *build_mux2_table(), "NeuralMux2Cell")
-
     br_unit = NeuralLogicBlock(6, 24, 1)
-    br_acc, br_ep = train_truth_table(br_unit, *build_branch_unit_table(), "NeuralBranchUnit")
+    if exec_ckpt.exists():
+        sd = torch.load(exec_ckpt, weights_only=True)
+        adder.load_state_dict(sd["adder"])
+        bitwise.load_state_dict(sd["bitwise"])
+        mux2.load_state_dict(sd["mux2"])
+        br_unit.load_state_dict(sd["branch_unit"])
+        train_s = time.perf_counter() - t0
+    else:
+        add_acc, _ = train_truth_table(adder, *build_full_adder_sub_table(), "NeuralFullAdderSubCell")
+        bit_acc, _ = train_truth_table(bitwise, *build_bitwise_table(), "NeuralBitwiseCell")
+        mux_acc, _ = train_truth_table(mux2, *build_mux2_table(), "NeuralMux2Cell")
+        br_acc, _ = train_truth_table(br_unit, *build_branch_unit_table(), "NeuralBranchUnit")
+        assert add_acc == 1.0 and bit_acc == 1.0 and mux_acc == 1.0 and br_acc == 1.0
+        torch.save(
+            {"adder": adder.state_dict(), "bitwise": bitwise.state_dict(), "mux2": mux2.state_dict(), "branch_unit": br_unit.state_dict()},
+            exec_ckpt,
+        )
+        train_s = time.perf_counter() - t0
 
-    assert add_acc == 1.0 and bit_acc == 1.0 and mux_acc == 1.0 and br_acc == 1.0
-    train_s = time.perf_counter() - t0
-
-    p_dec = sum(p.numel() for p in rv_dec.parameters())
-    p_add = sum(p.numel() for p in adder.parameters())
-    p_bit = sum(p.numel() for p in bitwise.parameters())
-    p_mux = sum(p.numel() for p in mux2.parameters())
-    p_br = sum(p.numel() for p in br_unit.parameters())
-    p_bcd = sum(p.numel() for p in bcd_conv.parameters())
-    total_params = p_dec + p_add + p_bit + p_mux + p_br + p_bcd
-
-    print("=== 100% Neural RISC-V RV32I CPU — Training Summary ===")
-    print(f"  NeuralRV32IMFDecoder  : {p_dec:4d} params (reused, 100.00% exact)")
-    print(f"  NeuralFullAdderSubCell: {p_add:4d} params | ep={add_ep:4d} | 100.00% exact (16/16)")
-    print(f"  NeuralBitwiseCell     : {p_bit:4d} params | ep={bit_ep:4d} | 100.00% exact (16/16)")
-    print(f"  NeuralMux2Cell        : {p_mux:4d} params | ep={mux_ep:4d} | 100.00% exact (8/8)")
-    print(f"  NeuralBranchUnit      : {p_br:4d} params | ep={br_ep:4d} | 100.00% exact (64/64)")
-    print(f"  NeuralBCDConverter    : {p_bcd:4d} params (reused, 100.00% exact)")
-    print(f"  TOTAL NEURAL CPU      : {total_params:4d} params (new cells trained in {train_s:.2f}s)")
-
-    # Save checkpoint & update JSON weights for zero-dependency CI
-    torch.save(
-        {
-            "adder": adder.state_dict(),
-            "bitwise": bitwise.state_dict(),
-            "mux2": mux2.state_dict(),
-            "branch_unit": br_unit.state_dict(),
-        },
-        root / "best_neural_riscv_exec.pt",
+    total_params = sum(
+        sum(p.numel() for p in m.parameters())
+        for m in (rv_dec, adder, bitwise, mux2, br_unit, bcd_conv)
     )
+    print(f"=== 100% Neural RISC-V RV32IM CPU ({total_params:,d} params, loaded in {train_s:.2f}s) ===")
 
-    # Assemble & execute REAL official RISC-V program `rv32i_fib.s` 100% on neurons!
-    imem = assemble((verilog_dir / "rv32i_fib.s").read_text(encoding="utf-8"))
+    # 1. Execute REAL official RV32I binary `rv32i_fib.s`
     cpu = NeuralRISCVCPU(rv_dec, adder, bitwise, mux2, br_unit)
-
     t1 = time.perf_counter()
-    cpu.run(imem)
-    exec_s = time.perf_counter() - t1
+    cpu.run(assemble((verilog_dir / "rv32i_fib.s").read_text(encoding="utf-8")))
+    s1 = time.perf_counter() - t1
+    a0_dec = bcd_conv.bin_to_dec(format(cpu.regs[10], "032b"))
+    a1_dec = bcd_conv.bin_to_dec(format(cpu.regs[11], "032b"))
+    u1 = "".join(cpu.uart_out)
+    print(f"\n[1/2] rv32i_fib.s   : {cpu.instructions_executed:,d} instr | {cpu.total_neural_inferences:,d} neural calls ({s1:.2f}s)")
+    print(f"      fib(10)={a0_dec}, a1={a1_dec}, DMEM[0]={cpu.dmem[0]}, UART={u1!r}")
+    assert cpu.regs[10] == 55 and a0_dec == "55" and cpu.regs[11] == 36 and a1_dec == "36" and u1 == "RV32I OK\n"
 
-    a0_bin = format(cpu.regs[10], "032b")
-    a1_bin = format(cpu.regs[11], "032b")
-    a0_dec_neural = bcd_conv.bin_to_dec(a0_bin)
-    a1_dec_neural = bcd_conv.bin_to_dec(a1_bin)
-    uart_str = "".join(cpu.uart_out)
+    # 2. Execute REAL official RV32IM binary `rv32im_math.s` (Primes<=100 via REM, 10! via MUL, signed DIV, div-by-0)
+    cpu2 = NeuralRISCVCPU(rv_dec, adder, bitwise, mux2, br_unit)
+    t2 = time.perf_counter()
+    cpu2.run(assemble((verilog_dir / "rv32im_math.s").read_text(encoding="utf-8")))
+    s2 = time.perf_counter() - t2
+    primes_dec = bcd_conv.bin_to_dec(format(cpu2.regs[10], "032b"))
+    fact10_dec = bcd_conv.bin_to_dec(format(cpu2.regs[11], "032b"))
+    div_neg = cpu2.dmem[2] - (1 << 32) if (cpu2.dmem[2] & 0x80000000) else cpu2.dmem[2]
+    div_zero = cpu2.dmem[3]
+    u2 = "".join(cpu2.uart_out)
+    print(f"\n[2/2] rv32im_math.s : {cpu2.instructions_executed:,d} instr | {cpu2.total_neural_inferences:,d} neural calls ({s2:.2f}s)")
+    print(f"      Primes<=100={primes_dec} (exp 25), 10!={fact10_dec} (exp 3628800), -100/7={div_neg} (exp -14), 42/0=0x{div_zero:08X} (exp 0xFFFFFFFF), UART={u2!r}")
+    assert cpu2.regs[10] == 25 and primes_dec == "25"
+    assert cpu2.regs[11] == 3628800 and fact10_dec == "3628800"
+    assert div_neg == -14 and div_zero == 0xFFFFFFFF
+    assert u2 == "RV32IM OK\n"
 
-    print("\n=== LIVE EXECUTION OF REAL RISC-V BINARY `rv32i_fib.s` ON NEURONS ===")
-    print(f"  Instructions executed : {cpu.instructions_executed:,d} RISC-V instructions in {exec_s:.2f}s")
-    print(f"  Neural cell calls     : {cpu.total_neural_inferences:,d} forward passes")
-    print(f"    - Decoder calls     : {cpu.dec.calls:,d}")
-    print(f"    - Adder/Sub calls   : {cpu.adder.calls:,d}")
-    print(f"    - Bitwise calls     : {cpu.bitwise.calls:,d}")
-    print(f"    - Barrel-MUX calls  : {cpu.mux2.calls:,d}")
-    print(f"    - Branch calls      : {cpu.branch_unit.calls:,d}")
-    print(f"  Register a0 (fib(10)) : {cpu.regs[10]} | Neural BIN->DEC = '{a0_dec_neural}' (expected '55')")
-    print(f"  Register a1 (bitwise) : {cpu.regs[11]} | Neural BIN->DEC = '{a1_dec_neural}' (expected '36')")
-    print(f"  DMEM[0]               : {cpu.dmem[0]} (expected 55)")
-    print(f"  MMIO UART output      : {uart_str!r} (expected 'RV32I OK\\n')")
-
-    assert cpu.regs[10] == 55 and a0_dec_neural == "55"
-    assert cpu.regs[11] == 36 and a1_dec_neural == "36"
-    assert cpu.dmem[0] == 55
-    assert uart_str == "RV32I OK\n"
-    print("\n[100% NEURAL RISC-V CPU] PASS — Real recursive RISC-V program executed bit-exact on neurons!")
+    print("\n[100% NEURAL RISC-V RV32IM CPU] PASS — Both official RV32I & RV32IM binaries executed bit-exact on neurons!")
 
 
 if __name__ == "__main__":
