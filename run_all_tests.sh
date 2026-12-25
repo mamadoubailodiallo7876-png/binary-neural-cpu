@@ -270,6 +270,13 @@ rm -f /tmp/neural_32k_gpu_ci
 echo "PASS"
 PASS=$((PASS + 1))
 
+printf "  [Linux ]  Real Linux 6.5.12 + BusyBox (INT8) ... "
+g++ -O3 -std=c++17 "${ROOT}/neural_linux/neural_linux_boot.cpp" -o /tmp/neural_linux_boot_ci
+/tmp/neural_linux_boot_ci --image "${ROOT}/neural_linux/Image" --dtb "${ROOT}/neural_linux/sixtyfourmb.dtb" --ci > /dev/null
+rm -f /tmp/neural_linux_boot_ci
+echo "PASS"
+PASS=$((PASS + 1))
+
 echo "============================================================"
 echo "  SUCCÈS TOTAL : ${PASS}/${PASS} VÉRIFICATIONS PASS !"
 echo "============================================================"
