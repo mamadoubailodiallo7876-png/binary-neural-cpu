@@ -74,7 +74,8 @@ module npu_systolic_8x8 (
     endgenerate
 
     always @(posedge clk or posedge rst) begin
-        if (rst || clear_acc) active_cycles <= 32'd0;
-        else if (en)          active_cycles <= active_cycles + 32'd1;
+        if (rst)            active_cycles <= 32'd0;
+        else if (clear_acc) active_cycles <= 32'd0;
+        else if (en)        active_cycles <= active_cycles + 32'd1;
     end
 endmodule

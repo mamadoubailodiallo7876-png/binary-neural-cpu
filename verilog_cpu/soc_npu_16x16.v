@@ -14,7 +14,11 @@ module mac_pe16 (
     output reg  signed [31:0] acc
 );
     always @(posedge clk or posedge rst) begin
-        if (rst || clear_acc) begin
+        if (rst) begin
+            a_out <= 16'sd0;
+            b_out <= 16'sd0;
+            acc   <= 32'sd0;
+        end else if (clear_acc) begin
             a_out <= 16'sd0;
             b_out <= 16'sd0;
             acc   <= 32'sd0;
@@ -69,7 +73,8 @@ module npu_systolic_16x16 (
     endgenerate
 
     always @(posedge clk or posedge rst) begin
-        if (rst || clear_acc) active_cycles <= 32'd0;
-        else if (en)          active_cycles <= active_cycles + 32'd1;
+        if (rst)            active_cycles <= 32'd0;
+        else if (clear_acc) active_cycles <= 32'd0;
+        else if (en)        active_cycles <= active_cycles + 32'd1;
     end
 endmodule
