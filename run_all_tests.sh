@@ -188,6 +188,32 @@ assert gain >= 8.0, f"SNR gain too low: {gain:.2f} dB"
 echo "PASS"
 PASS=$((PASS + 1))
 
+printf "  [Neural]  Perceptron Branch Predictor (INT8) ... "
+python3 "${ROOT}/neural_alu/neural_branch_predictor.py" > /dev/null
+echo "PASS"
+PASS=$((PASS + 1))
+
+printf "  [C++ CPU] Neural RISC-V 4-Core Fast          ... "
+g++ -O3 -pthread "${ROOT}/neural_alu/neural_riscv_cpu_fast.cpp" -o /tmp/neural_riscv_fast_ci
+/tmp/neural_riscv_fast_ci > /dev/null
+rm -f /tmp/neural_riscv_fast_ci
+echo "PASS"
+PASS=$((PASS + 1))
+
+printf "  [C++ CPU] Neural RISC-V 64-Core EXTREME      ... "
+g++ -O3 -pthread "${ROOT}/neural_alu/neural_riscv_cpu_extreme.cpp" -o /tmp/neural_riscv_extreme_ci
+/tmp/neural_riscv_extreme_ci > /dev/null
+rm -f /tmp/neural_riscv_extreme_ci
+echo "PASS"
+PASS=$((PASS + 1))
+
+printf "  [C++ OS]  Neural RV32IMF FPU+ECC+Net+MMU OS  ... "
+g++ -O3 "${ROOT}/neural_alu/neural_os_extreme.cpp" -o /tmp/neural_os_extreme_ci
+/tmp/neural_os_extreme_ci > /dev/null
+rm -f /tmp/neural_os_extreme_ci
+echo "PASS"
+PASS=$((PASS + 1))
+
 echo "============================================================"
 echo "  SUCCÈS TOTAL : ${PASS}/${PASS} VÉRIFICATIONS PASS !"
 echo "============================================================"
