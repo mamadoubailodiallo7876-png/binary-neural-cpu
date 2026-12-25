@@ -43,9 +43,12 @@ module soc_ai_chip (
     localparam MMIO_STATUS   = 8'hF3; // bit 0 = busy, bit 1 = done
     localparam MMIO_ARGMAX   = 8'hF4;
     localparam MMIO_MAX_VAL  = 8'hF5;
-    localparam MMIO_UART_TX  = 8'hF6; // Write ASCII byte to hardware UART TX
-    localparam MMIO_IRQ_VEC  = 8'hF7; // Interrupt Service Routine (ISR) address
-    localparam MMIO_IRQ_EN   = 8'hF8; // Enable NPU-done hardware IRQ
+    localparam MMIO_UART_TX      = 8'hF6; // Write ASCII byte to hardware UART TX
+    localparam MMIO_IRQ_VEC      = 8'hF7; // Interrupt Service Routine (ISR) address
+    localparam MMIO_IRQ_EN       = 8'hF8; // Enable hardware IRQs
+    localparam MMIO_TIMER_PERIOD = 8'hF9; // Programmable timer period (in clock cycles)
+    localparam MMIO_TIMER_EN     = 8'hFA; // Enable periodic timer IRQ
+    localparam MMIO_IRQ_CAUSE    = 8'hFB; // 1 = NPU_DONE, 2 = TIMER_TICK
 
     // Host CPU memories & registers
     reg [31:0] imem [0:255];
@@ -55,9 +58,14 @@ module soc_ai_chip (
     reg [7:0]  epc;          // Exception PC saved automatically on IRQ
     reg [7:0]  irq_vec;      // ISR entry point
     reg        irq_en;
-    reg        irq_pending;
+    reg        npu_irq_pend;
+    reg        tmr_irq_pend;
+    reg [1:0]  irq_cause;    // 1 = NPU, 2 = TIMER
     reg        in_irq;
     reg        cpu_sleeping;
+    reg [15:0] timer_period;
+    reg [15:0] timer_cnt;
+    reg        timer_en;
     reg        zf;
 
     assign cpu_r0 = regs[0];
@@ -149,7 +157,9 @@ module soc_ai_chip (
     always @(posedge clk or posedge rst) begin
         if (rst) begin
             pc <= 8'd0; epc <= 8'd0; irq_vec <= 8'd0;
-            irq_en <= 1'b0; irq_pending <= 1'b0; in_irq <= 1'b0; cpu_sleeping <= 1'b0;
+            irq_en <= 1'b0; npu_irq_pend <= 1'b0; tmr_irq_pend <= 1'b0;
+            irq_cause <= 2'd0; in_irq <= 1'b0; cpu_sleeping <= 1'b0;
+            timer_period <= 16'd0; timer_cnt <= 16'd0; timer_en <= 1'b0;
             zf <= 1'b0; cpu_halted <= 1'b0; total_cycles <= 32'd0;
             cfg_k_dim <= 8'd16; cfg_relu_en <= 1'b0;
             dma_active <= 1'b0; dma_done <= 1'b0; npu_clear <= 1'b0; dma_step <= 8'd0;
@@ -162,6 +172,16 @@ module soc_ai_chip (
             npu_clear     <= 1'b0;
             uart_tx_valid <= 1'b0;
 
+            // ---- Programmable Periodic Hardware Timer ----
+            if (timer_en && timer_period != 16'd0 && !cpu_halted) begin
+                if (timer_cnt + 16'd1 >= timer_period) begin
+                    timer_cnt <= 16'd0;
+                    if (irq_en) tmr_irq_pend <= 1'b1;
+                end else begin
+                    timer_cnt <= timer_cnt + 16'd1;
+                end
+            end
+
             // ---- DMA + NPU autonomous engine ----
             if (npu_clear) begin
                 dma_active <= 1'b1;
@@ -170,21 +190,26 @@ module soc_ai_chip (
                 if (dma_step == (cfg_k_dim + 8'd29)) begin
                     dma_active <= 1'b0;
                     dma_done   <= 1'b1;
-                    if (irq_en) irq_pending <= 1'b1; // Raise hardware NPU_DONE IRQ!
+                    if (irq_en) npu_irq_pend <= 1'b1; // Raise hardware NPU_DONE IRQ!
                 end else begin
                     dma_step <= dma_step + 8'd1;
                 end
             end
 
-            // ---- Host 32-bit CPU execution + Hardware Interrupt Dispatch ----
+            // ---- Host 32-bit CPU execution + Multi-Source Hardware Interrupt Dispatch ----
             if (!cpu_halted) begin
-                if (irq_pending && irq_en && !in_irq) begin
-                    // Hardware IRQ entry: save PC to EPC, wake CPU, jump to ISR!
+                if (irq_en && !in_irq && (npu_irq_pend || tmr_irq_pend)) begin
                     epc          <= pc;
                     pc           <= irq_vec;
-                    irq_pending  <= 1'b0;
                     in_irq       <= 1'b1;
                     cpu_sleeping <= 1'b0;
+                    if (npu_irq_pend) begin
+                        npu_irq_pend <= 1'b0;
+                        irq_cause    <= 2'd1; // Priority 1: NPU_DONE
+                    end else begin
+                        tmr_irq_pend <= 1'b0;
+                        irq_cause    <= 2'd2; // Priority 2: TIMER_TICK
+                    end
                 end else if (!cpu_sleeping) begin
                     case (opcode)
                         OP_HALT: cpu_halted <= 1'b1;
@@ -206,6 +231,8 @@ module soc_ai_chip (
                                 regs[rd] <= npu_argmax_class;
                             else if (load_addr == MMIO_MAX_VAL)
                                 regs[rd] <= npu_argmax_val;
+                            else if (load_addr == MMIO_IRQ_CAUSE)
+                                regs[rd] <= {30'd0, irq_cause};
                             else
                                 regs[rd] <= dmem[load_addr];
                             pc <= pc + 8'd1;
@@ -225,6 +252,11 @@ module soc_ai_chip (
                                 irq_vec <= regs[ra][7:0];
                             end else if (store_addr == MMIO_IRQ_EN) begin
                                 irq_en <= regs[ra][0];
+                            end else if (store_addr == MMIO_TIMER_PERIOD) begin
+                                timer_period <= regs[ra][15:0];
+                                timer_cnt    <= 16'd0;
+                            end else if (store_addr == MMIO_TIMER_EN) begin
+                                timer_en <= regs[ra][0];
                             end else
                                 dmem[store_addr] <= regs[ra];
                             pc <= pc + 8'd1;

@@ -101,6 +101,24 @@ def expand_macros(lines: list[str]) -> list[str]:
                 "MOVI R5, 0xF8",
                 "STORE R4, R5",
             ]
+        elif op == "TIMER_START":
+            # TIMER_START period -> set MMIO 0xF9 and enable 0xFA
+            period = parts[1]
+            out += [
+                f"MOVI R4, {period}",
+                "MOVI R5, 0xF9",
+                "STORE R4, R5",
+                "MOVI R4, 1",
+                "MOVI R5, 0xFA",
+                "STORE R4, R5",
+            ]
+        elif op == "IRQ_CAUSE":
+            # IRQ_CAUSE Rd -> read MMIO 0xFB (1=NPU, 2=TIMER)
+            dst_reg = parts[1]
+            out += [
+                "MOVI R5, 0xFB",
+                f"LOAD {dst_reg}, R5",
+            ]
         elif op == "UART_PRINT":
             q1 = clean.find('"')
             q2 = clean.rfind('"')
