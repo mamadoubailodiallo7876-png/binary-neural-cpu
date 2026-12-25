@@ -2,15 +2,16 @@
 
 [![Hardware & Neural CI](https://github.com/mamadoubailodiallo7876-png/binary-neural-cpu/actions/workflows/ci.yml/badge.svg)](https://github.com/mamadoubailodiallo7876-png/binary-neural-cpu/actions/workflows/ci.yml)
 
-Projet complet de bout en bout explorant le calcul binaire depuis les réseaux de neurones jusqu'à la conception matérielle synthétisable en Verilog (simulée sur `iverilog` et synthétisée sur FPGA Lattice ECP5-85F avec `yosys` — **66/66 vérifications CI PASS**) :
+Projet complet de bout en bout explorant le calcul binaire depuis les réseaux de neurones jusqu'à la conception matérielle synthétisable en Verilog (simulée sur `iverilog` et synthétisée sur FPGA Lattice ECP5-85F avec `yosys` — **68/68 vérifications CI PASS**) :
 
 1. **IA Arithmétique Binaire 8 bits & 16 bits** — MLP résiduel auto-améliorant (`98,02 %` exact en 8 bits)
-2. **Neural ALU N-bits (8 → 512 bits), Circuits Électroniques & CPU Universel 6-ISA 100 % Neuronal** — **100,00 % bit-exact** :
+2. **Neural ALU N-bits (8 → 512 bits), Circuits Électroniques, CPU Universel 6-ISA & GPU 2D/3D HD 100 % Neuronal** — **100,00 % bit-exact** :
    - **Neural ALU** (`neural_alu_nbit.py`, **1 640 params**, `1 043/1 043` sur `+`, `-`, `×`, `÷`, `%`, `√`, `^`, `powmod`)
    - **Convertisseur Décimal ↔ Binaire** (`neural_bcd_converter.py`, **296 params**, Double Dabble neuronal **8 → 512 bits**)
    - **Suite Circuits Électroniques** (`neural_circuit_blocks.py`, **2 048 params**) : **Décodeur RISC-V RV32I/M/F** (`45/45` instructions, `187/187` sur les 4 vrais binaires), **FSM Cache MESI** (`24/24`), **MMU Ring 0/1** (`32/32`) et **CRC-8** (`50/50`)
    - **CPU RISC-V RV32IM 100 % Neuronal** (`neural_riscv_cpu.py`, **2 332 params**) : exécute les vrais binaires [`rv32i_fib.s`](verilog_cpu/rv32i_fib.s) (`fib(10)=55`, UART `"RV32I OK\n"`) **et** [`rv32im_math.s`](verilog_cpu/rv32im_math.s) (`25` premiers via `REM`, `10!=3 628 800` via `MUL`, `-100/7=-14` via `DIV`, `42/0=-1`, UART `"RV32IM OK\n"`) sur **488 843 passes neuronales**
    - **CPU Universel 6-ISA 100 % Neuronal** (`neural_universal_cpu.py`, **3 710 params**) : exécute du vrai code machine de **6 architectures** sur le même cœur neuronal (`RISC-V RV32IM`, `Microchip PIC16F`, `AVR / Arduino`, `MOS 6502`, `MIPS32`, `ARM Thumb-1`)
+   - **GPU SIMD 2D & Raytracer 3D HD 720p 100 % Neuronal C++ `-O3` 4 threads** (`neural_gpu/`, **244 params**) : **133 FPS** en 64×64 (`12 288/12 288` px), **7,1 FPS** en Raytracing 3D 128×128 (`16 384/16 384` px), et **HD 720p natif (`1280×720` = `921 600/921 600` px)** sur **485,9 M passes neuronales** en **7,33 s** (**66,3 M passes/s**)
 3. **Neural CPU & Neural Computer 4 cœurs (Python & C++ natif)** — 5 modules neuronaux, pile `CALL/RET`, écran 16×16 et accélération **~154× en C++ natif**
 4. **Processeurs Standards RISC-V RV32I / RV32IM / RV32IMF & Systèmes Multi-Cœurs en Verilog** :
    - **RISC-V RV32IMF & Dual-Core SMP** (`riscv_rv32i.v`, `riscv_rv32imf_core.v`, `riscv_rv32im_pipelined.v`, `riscv_rv32im_bp.v`, `dual_core_riscv_smp.v`) : ISA officiel 32-bit, **M** (`MUL`/`DIV`/`REM`), **F** (**FPU IEEE-754 32-bit** `120/120` bit-exact), pipeline 5 étages + Forwarding EX/MEM + **BTB 64 / BP 2-bit** (`IPC 0,87`, `-64 %` flushs), et **Dual-Core SMP (`1,98×`)**
@@ -19,11 +20,15 @@ Projet complet de bout en bout explorant le calcul binaire depuis les réseaux d
    - **SoC Unifié RISC-V RV32IMF + NPU 1 024-MAC + VGA** (`soc_riscv_ai.v`) & **SoC Flagship Multimodal Mini-C** (`soc_flagship_ai.v`)
    - **Accélérateurs IA & Périphériques Matériels** : **NPU Quad-Tile 1 024-MAC INT8** (`4,10 TOPS` crête @ `2 GHz` ASIC) + **Deep MLP 2 couches**, **CNN 2D** (`396` octets, `4,22M img/s`), **Transformer Self-Attention + Mini-LLM KV-Cache $O(1)$** (`58,3M tok/s`), **VGA 16×16**, **SPI Master**, **I2C Master**, **Mini-C** & **Assembleur RV32IMF**
 
+![100% Neural 3D Raytracer GPU — Native HD 720p](neural_gpu/neural_gpu_3d_hd.png)
+
+![100% Neural SIMD GPU Showcase](neural_gpu/neural_gpu_showcase.png)
+
 ## Synthèse FPGA Lattice ECP5-85F
 
 Voir le rapport complet généré par `yosys synth_ecp5` dans **[FPGA_SYNTHESIS_REPORT.md](FPGA_SYNTHESIS_REPORT.md)** (**18 blocs IP synthétisés**).
 
-## Vérification complète (66/66 checks)
+## Vérification complète (68/68 checks)
 
 ```bash
 ./run_all_tests.sh
@@ -33,5 +38,5 @@ Exécute automatiquement :
 - **3 compilateurs/assembleurs Python** (`soc_compiler.py`, `minic_compiler.py`, `rv32i_asm.py`)
 - **40 bancs de test matériels Verilog** (`iverilog` + `vvp`)
 - **18 synthèses FPGA Lattice ECP5** (`yosys synth_ecp5`)
-- **Neural VM C++ natif 4 threads** (`g++ -O3 -pthread`)
+- **Neural VM C++ natif**, **GPU SIMD 2D C++** & **Raytracer 3D C++** 4 threads (`g++ -O3 -pthread`)
 - **4 vérifications de circuits neuronaux** (`verify_neural_circuits.py` : Décimal ↔ Binaire 8–512 bits, Décodeur RV32IMF / MESI / MMU / CRC-8, CPU RISC-V RV32IM 100 % Neuronal, et **CPU Universel 6-ISA** PIC16F / AVR / 6502 / MIPS32 / ARM Thumb)

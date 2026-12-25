@@ -126,6 +126,30 @@ python3 "${ROOT}/neural_alu/verify_neural_circuits.py" --mode universal > /dev/n
 echo "PASS"
 PASS=$((PASS + 1))
 
+printf "  [C++ GPU] Neural SIMD GPU 4T (12288 px RGB)  ... "
+g++ -O3 -pthread "${ROOT}/neural_gpu/neural_gpu_fast.cpp" -o /tmp/neural_gpu_fast_ci
+gpu_out="$(/tmp/neural_gpu_fast_ci /tmp)"
+rm -f /tmp/neural_gpu_fast_ci /tmp/frame_xor_fractal.ppm /tmp/frame_geometry_2d.ppm /tmp/frame_checker_light.ppm
+if echo "${gpu_out}" | grep -q "ERR"; then
+  echo "FAIL"
+  echo "${gpu_out}"
+  exit 1
+fi
+echo "PASS"
+PASS=$((PASS + 1))
+
+printf "  [C++ 3D]  Neural 3D Raytracer (16384 px)     ... "
+g++ -O3 -pthread "${ROOT}/neural_gpu/neural_gpu_3d.cpp" -o /tmp/neural_gpu_3d_ci
+gpu3d_out="$(/tmp/neural_gpu_3d_ci /tmp)"
+rm -f /tmp/neural_gpu_3d_ci /tmp/frame_3d_raytrace.ppm
+if echo "${gpu3d_out}" | grep -q "ERR"; then
+  echo "FAIL"
+  echo "${gpu3d_out}"
+  exit 1
+fi
+echo "PASS"
+PASS=$((PASS + 1))
+
 echo "============================================================"
 echo "  SUCCÈS TOTAL : ${PASS}/${PASS} VÉRIFICATIONS PASS !"
 echo "============================================================"
